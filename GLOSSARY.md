@@ -1,0 +1,50 @@
+# Ticket Booking
+
+Shared domain language for discovering Shows and booking reserved seats.
+
+## Language
+
+**Customer**:
+A customer account that owns its holds, Orders and tickets. Ownership remains with that Customer across sign-in sessions.
+
+**Event**:
+An event that can be presented through multiple Shows.
+
+**Show**:
+A scheduled occurrence of an Event at a particular Venue.
+
+**Venue**:
+The location hosting a Show, with a layout of physical Seats.
+
+**Seat**:
+A physical seat within a Venue, identified by a seat label and category. The same Seat can be used in multiple Shows.
+
+**ShowSeat**:
+A seat for a particular Show, corresponding to one physical Seat at that Show's Venue. Its availability and price belong to that Show.
+
+**Hold**:
+A Customer-owned temporary reservation of a group of ShowSeats for one Show, with a shared expiry deadline.
+
+**Pending Order**:
+A Customer's Order awaiting payment, with a fixed selection of ShowSeats and agreed prices. Its seat reservation inherits the expiry deadline of the original Hold.
+
+**Payment Attempt**:
+One try to pay a Pending Order's full agreed total, settled by a mock gateway outcome of success or failure. A failed attempt leaves the Order pending; a Customer may try again until the Order's deadline.
+
+**Paid Order**:
+An Order whose payment succeeded before its deadline. Its ShowSeats are sold permanently, and it is final: it cannot be cancelled or refunded in the demo.
+
+**Expired Order**:
+A Pending Order that reached its deadline without successful payment. A payment outcome arriving afterward is rejected and never revives the Order, even if its seats are still unclaimed.
+
+**Cancelled Order**:
+A Pending Order the Customer cancelled before payment, releasing its ShowSeats immediately. A payment outcome arriving afterward is rejected.
+
+**Sold**:
+The final state of a ShowSeat bought through a Paid Order. A Sold ShowSeat never becomes available again.
+
+**Ticket**:
+Proof of purchase for one Sold ShowSeat, issued when its Order is paid. Each purchased ShowSeat has exactly one Ticket, shown to its owner as a QR code. The QR carries only a secret random Ticket code that identifies the Ticket and nothing else, and it never changes. A short Ticket reference is also shown for talking about the Ticket; it is not a credential and cannot replace the Ticket code. A Ticket is always valid, including after its Show has taken place: the demo has no check-in, no "used" state and no scanner, so the QR proves authenticity, not entry.
+
+**Standard / Premium**:
+The demo's two seat categories, assigned according to a Seat's position within its Venue.
