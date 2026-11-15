@@ -1,0 +1,84 @@
+# Verification cases
+
+Decided on 2026-11-15 for [#8](https://github.com/BuiTranTien/ticket-booking/issues/8). This catalogue defines the automated PostgreSQL cases and the browser demo that prove the rules settled in #2–#7. Vocabulary follows [GLOSSARY.md](../GLOSSARY.md); the rules come from [ADR 0001](adr/0001-showseat-inventory.md) to [ADR 0005](adr/0005-reject-late-payment.md) and the resolutions of #4–#7.
+
+## Principles
+
+- **Scope.** Every settled rule has at least one automated case. The three headline races (competing Holds, expiry during checkout, repeated payment confirmation) additionally get concurrent tests with boundary timing and a place in the browser demo.
+- **Real database.** Cases run against PostgreSQL through Testcontainers (see [tech-stack.md](tech-stack.md)). Each test class starts from a freshly seeded schema: a new container, or truncate and re-seed.
+- **Two assertions per case.** Each case checks the API response and queries PostgreSQL directly. After every race case the shared invariants below also run, to catch what a response does not show.
+- **One clock.** The application uses a single injectable `java.time.Clock` as its only time source. Deadlines are stored as timestamps and compared against it. Tests set the Clock explicitly and never use `Thread.sleep` to wait for expiry.
+- **Time of processing.** A deadline is judged by reading the Clock after the Order's row lock (and the related ShowSeat locks) has been acquired, never before waiting for the lock. This matches "the first to lock wins" in #6.
+- **Concurrent harness.** Race cases use a start barrier (`CountDownLatch` or `CyclicBarrier`), 10 threads and 20 repetitions on freshly seeded data. Assertions are about outcomes and invariants, never about which thread ran first.
+- **Extra Customers.** The runtime seed contains exactly two Customers. Test fixtures create as many additional Customers as a case needs, because each Customer may have only one active Hold.
+
+## Headline races
+
+### Competing Holds
+
+| ID | Case | Expected |
+|---|---|---|
+| C-01 | 10 Customers race for the same single ShowSeat | Exactly one Hold is created. The other nine receive a conflict naming that ShowSeat. |
+| C-02 | Overlapping selections A1–A3 and A3–A5 are requested at the same time | Exactly one Hold is created. The losing request reserves none of its seats (all-or-nothing). |
+| C-03 | Two requests for the same two seats in opposite order (A1,A2 and A2,A1) | No deadlock. Exactly one request wins. |
+| C-04 | A replacement races a new acquisition for a seat the replacement releases | Every ShowSeat has at most one owner afterwards. The replacement is all-or-nothing. |
+| C-05 | Two tabs of the same Customer send the same acquisition request (retry) | One Hold. Both responses return the same Hold and the same deadline. |
+
+### Expiry during checkout
+
+| ID | Case | Expected |
+|---|---|---|
+| E-01 | The Hold expires before checkout | Checkout is rejected and no Order is created. |
+| E-02 | The deadline passes between creating a Payment Attempt and a success confirmation | The confirmation is rejected. The Order is Expired, no Ticket is issued, no ShowSeat is Sold. |
+| E-03 | As E-02, but another Customer acquired the seats right at the deadline | The late success is rejected. The other Customer's Hold is intact and the seats are not Sold. |
+| E-04 | Boundary: the Clock is 1 ms before the deadline, then exactly at it | 1 ms before: the confirmation succeeds. Exactly at the deadline: it is rejected. |
+| E-05 | A confirmation races the moment of expiry | Row lock serialises them. The outcome is either Paid with its Tickets or Expired with none, never a mixture. |
+| E-06 | A failure confirmation arrives after the deadline | Rejected like a success. The Order stays Expired. |
+| E-07 | Checkout is retried after the deadline | Returns the existing Order as Expired. |
+
+### Repeated confirmation
+
+| ID | Case | Expected |
+|---|---|---|
+| R-01 | The same outcome is confirmed again sequentially | The response is indistinguishable from the first. There is exactly one Ticket per ShowSeat. |
+| R-02 | 10 threads confirm the same attempt at once | Exactly one Ticket per ShowSeat. The unique constraint is never violated. |
+| R-03 | A different outcome is sent for an already recorded attempt | A conflict that returns the recorded result and changes nothing. |
+| R-04 | A repeat arrives after the deadline for an attempt that already succeeded | Still Paid. The deadline is not re-checked. |
+| R-05 | A fault is injected in the middle of the successful-confirmation transaction (for example while issuing Tickets) | Nothing is committed: Order Pending, ShowSeats not Sold, Hold intact, attempt Open, no Ticket. |
+| R-06 | A failure outcome, then a retry with success | After the failure the Order is still Pending with its countdown. The retry then makes the Order Paid. |
+| R-07 | A cancellation races a success confirmation | One wins. An Order is never both Cancelled and ticketed. |
+
+## Cases for each remaining rule
+
+| Area | IDs | Rules covered |
+|---|---|---|
+| Hold lifecycle (#4) | L-01 to L-06 | All-or-nothing acquisition; validation (empty, more than 6, duplicate, nonexistent, multiple Shows) preserves the existing Hold; one active Hold per Customer across Shows returns a conflict; replacement preserves the deadline and rejects a stale revision; repeated cancellation is harmless; expiry takes effect at the deadline without cleanup. |
+| Checkout (#5) | K-01 to K-04 | Prices and total locked at Order creation; retrying checkout returns the same Order (one Order per Hold); cancelling a Pending Order releases its seats and closes any open attempt as Rejected; cancelling a Paid Order is rejected. |
+| Access (#3) | A-01 to A-04 | Anonymous visitors can browse but are blocked from booking actions; another Customer's resource and an unknown ID return the same Not Found; logout invalidates the session's tokens immediately; refreshing or signing in again never extends a Hold deadline. |
+| Ticket (#7) | T-01 to T-04 | One Ticket per Sold ShowSeat with a unique Ticket code; the internal lookup resolves a code to exactly one Valid Ticket for the right Show and seat; a past Show is labelled "Show has taken place" by moving the Clock while the Ticket stays Valid; "My tickets" returns only the owner's Tickets. |
+| Sales Cutoff | S-01 to S-03 | A Hold requested exactly at the Show's start is rejected; replacing into a Show that has started is rejected and the old Hold is preserved; a Pending Order still pays after its Show has started. |
+| Seed (#2) | D-01 | 200 ShowSeats; category prices as in ADR 0001; Premium and Standard rows as agreed; no overlapping Shows at a Venue. |
+
+## Sales Cutoff
+
+Decided here, as handed over from #7. No new Hold can be acquired for a Show once it has started, and a Hold cannot be replaced with a selection in a Show that has started; the start time itself is already closed. A Hold or Pending Order that exists keeps its own deadline and can still go through checkout and payment. The seat map shows a started Show as closed. Seed Show start times are offsets from the first startup, always in the future, and never overlap at one Venue. The glossary defines **Sales Cutoff**; no separate ADR.
+
+## SQL invariants
+
+Run after every race case.
+
+1. A ShowSeat has at most one active reservation.
+2. Every Sold ShowSeat has exactly one Ticket.
+3. Every Ticket belongs to a Paid Order.
+4. No Ticket exists, and no ShowSeat is Sold, for an Expired or Cancelled Order.
+5. Ticket codes are unique.
+6. No Customer has more than one active reservation.
+
+## Browser demo
+
+A manual script, with no end-to-end framework in the MVP. Use two browser windows signed in as the two seeded Customers (Customer 1 and Customer 2). Start with the `demo` profile, which shortens the Hold duration (for example to 45 seconds) so expiry can be watched live. The default stays 5 minutes and automated tests prove the real value through the Clock. All scenarios use Event 1 at Venue A. To reset the demo, run `docker compose down -v` and start again, which re-seeds all 200 ShowSeats and both accounts. Each step ends with SQL queries the person running the demo can use to confirm the database state.
+
+1. **Competing Holds.** Customer 1 holds A1–A3. Customer 2 then holds A3–A5 and is rejected as a whole, told A3 is unavailable. A4 and A5 stay available.
+2. **Expiry during checkout.** Customer 1 holds A1–A2, checks out and creates a Payment Attempt, then waits past the deadline. Customer 2 holds A1–A2 successfully. Customer 1 then chooses success and is rejected with the Order Expired, no Ticket, A1–A2 not Sold and Customer 2's Hold intact.
+3. **Repeated confirmation.** Customer 1 holds B1–B2, checks out and pays successfully, then confirms again (resend or reload). The result is identical and there are still exactly 2 Tickets. Sending failure for the same attempt returns a conflict.
+4. **Supporting scenarios** (use other seats so the three above are not consumed). A failed payment followed by a successful retry, and cancelling a Pending Order.
