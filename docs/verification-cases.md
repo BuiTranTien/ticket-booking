@@ -65,7 +65,9 @@ Decided here, as handed over from #7. No new Hold can be acquired for a Show onc
 
 ## SQL invariants
 
-Run after every race case.
+Run after every race case. Implemented by `SqlInvariants` in the backend test support.
+
+How the checks read the data: a Hold is an active reservation while it is not cancelled, its deadline is after the Clock's current time, and no Order has been created from it. A Pending Order is an active reservation while its deadline is after the Clock's current time. Once a Hold has been checked out, it and its Order count as one reservation. A Pending Order whose deadline has passed counts as Expired even if no process has updated its stored state yet. In invariant 1, a Sold ShowSeat also counts as owned, so an active reservation on a Sold ShowSeat is a violation.
 
 1. A ShowSeat has at most one active reservation.
 2. Every Sold ShowSeat has exactly one Ticket.

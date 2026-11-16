@@ -1,6 +1,6 @@
 # Technology stack
 
-Recorded on 2026-11-07 from the user-provided `Event_Ticket_Booking_SpringBoot_Blueprint.docx` and subsequent MVP scope decisions. This is the agreed implementation direction; application code has not yet been implemented.
+Recorded on 2026-11-07 from the user-provided `Event_Ticket_Booking_SpringBoot_Blueprint.docx` and subsequent MVP scope decisions. This is the agreed implementation direction. The walking skeleton ([#12](https://github.com/BuiTranTien/ticket-booking/issues/12)) implemented it and resolved the open choices below.
 
 ## MVP stack
 
@@ -32,11 +32,29 @@ The MVP uses seeded Venues, Events, and Shows, a customer-facing browser demo, m
 
 Redis, Kafka, microservices, and Kubernetes are outside the first release, following the user's MVP scope agreement.
 
+## Resolved choices
+
+Decided on 2026-11-16 in [#12](https://github.com/BuiTranTien/ticket-booking/issues/12). No agreed technology was replaced.
+
+| Choice | Decision | Why |
+| --- | --- | --- |
+| Database migration tool | Flyway, plain SQL migrations in `backend/src/main/resources/db/migration` | The stack keeps schema and constraints in SQL; Flyway runs SQL files as written. Tests use Flyway clean + migrate to start each test class from a fresh schema. |
+| Backend build and package | Maven through the Maven wrapper (`backend/mvnw`); an executable Spring Boot jar, packaged into a Docker image | Spring Boot's default tooling; the wrapper pins the Maven version for CI and Docker builds. |
+| Frontend build and package | npm with Vite; static files served by nginx, which also proxies `/api` to the backend | The smallest standard React + TypeScript toolchain; one origin for the browser avoids CORS. |
+| Java | 21 (Eclipse Temurin in CI and Docker) | Agreed. |
+| Spring Boot | 4.1.2 (Spring Framework 7, Hibernate 7, Jackson 3) | Current release line; 3.5 is past open-source support. |
+| Flyway | Version managed by Spring Boot (12.x), with `flyway-database-postgresql` | Follows the Boot BOM. |
+| API documentation | springdoc-openapi 3.2.0: OpenAPI at `/api/docs`, Swagger UI at `/api/docs/ui` | The springdoc line for Spring Boot 4; under `/api` so the frontend proxy reaches it. |
+| PostgreSQL | 18 (`postgres:18-alpine`) in Docker Compose and Testcontainers | Same version locally and in tests. |
+| Testcontainers | Version managed by Spring Boot (2.x), using `@ServiceConnection` | Follows the Boot BOM. |
+| Node.js | 22 (CI and the frontend Docker build) | Current LTS line. |
+| React / TypeScript / Vite | React 19.3, TypeScript 7.0, Vite 8.3 | Current releases. |
+| CI | GitHub Actions: backend `./mvnw verify` (tests on the runner's Docker), frontend typecheck and build, then `docker compose build` | Build, test and package on every push. |
+
 ## Open choices
 
-- Database migration tool: Flyway or Liquibase; the blueprint lists alternatives without selecting one.
-- Versions other than Java 21, build/package tools, QR library, and frontend supporting libraries remain unspecified.
-- Detailed customer access and authentication behavior remains subject to the customer-access decision ticket; the security technologies above preserve the blueprint direction.
+- QR library for the browser: decided with "My tickets and QR display" ([#23](https://github.com/BuiTranTien/ticket-booking/issues/23)).
+- Further frontend supporting libraries (for example routing): chosen when a feature first needs one, and recorded here.
 
 Use this stack when implementing. Resolve open choices explicitly and record the result here. Discuss replacement of an agreed technology with the user before making the change. Absence of application configuration does not mean the stack is undecided.
 
