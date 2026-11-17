@@ -5,6 +5,7 @@ import {
   fetchHold,
   fetchShow,
   NotFoundError,
+  replaceHold,
   type HeldSeat,
   type Hold,
   type HoldStatus,
@@ -59,10 +60,22 @@ interface Attempt {
   seatIds: number[]
 }
 
+/** Changing the seats of the Hold as it was at `revision`: a change from a stale tab is rejected. */
+interface Change {
+  holdId: number
+  revision: number
+}
+
+/** A change to `hold` as this tab sees it now. */
+function changeOf(hold: Hold): Change {
+  return { holdId: hold.id, revision: hold.revision }
+}
+
 /**
  * The seat map with a selection kept only in this browser: selecting a seat reserves nothing until
  * the server confirms a Hold. Only available ShowSeats can be selected. The selection survives
  * signing in. A signed-in Customer's Hold, on this Show or another, is shown with its countdown.
+ * The Hold's seats can be changed, or the Hold moved to this Show, without changing its deadline.
  */
 function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () => void }) {
   const auth = useAuth()
@@ -73,31 +86,50 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
   const [message, setMessage] = useState<Message>()
   const [attempt, setAttempt] = useState<Attempt>()
   const [busy, setBusy] = useState(false)
+  const [change, setChange] = useState<Change>()
   const signIn = signInPath(showPath(show.id))
 
   const hold = current.state.kind === 'loaded' ? current.state.value : null
   const holdHere = hold !== null && hold.show.id === show.id ? hold : null
   const heldIds = new Set(holdHere?.seats.map((seat) => seat.id) ?? [])
+  // Once the Hold has ended or moved, there is nothing left to change.
+  const changing = change && holdHere?.id === change.holdId ? change : undefined
+  // While changing seats, the Hold's own seats can be kept or dropped like available ones.
+  const selectable = (seat: ShowSeatView) => seat.available || (changing !== undefined && heldIds.has(seat.id))
 
   // Seats that became unavailable after a refresh drop out of the selection.
-  const selection = show.seats.filter((seat) => seat.available && selected.has(seat.id))
+  const selection = show.seats.filter((seat) => selectable(seat) && selected.has(seat.id))
+  const selectionIds = selection.map((seat) => seat.id)
   const total = selection.reduce((sum, seat) => sum + seat.price, 0)
 
   function toggle(seat: ShowSeatView) {
-    if (!seat.available) {
+    if (!selectable(seat)) {
       return
     }
-    if (hold !== null) {
-      setNotice('Cancel your Hold before choosing other seats.')
+    if (holdHere !== null && !changing) {
+      setNotice('Choose “Change seats” to pick different seats for your Hold.')
     } else if (selected.has(seat.id)) {
       setSelected(new Set([...selected].filter((id) => id !== seat.id)))
       setNotice(undefined)
     } else if (selection.length >= MAX_SELECTION) {
       setNotice(`You can choose up to ${MAX_SELECTION} seats.`)
     } else {
-      setSelected(new Set([...selection.map((s) => s.id), seat.id]))
+      setSelected(new Set([...selectionIds, seat.id]))
       setNotice(undefined)
     }
+  }
+
+  /** Starts choosing new seats for the Hold as it is now, beginning from its current seats. */
+  function startChange(target: Hold) {
+    setChange(changeOf(target))
+    setSelected(new Set(target.seats.map((seat) => seat.id)))
+    setMessage(undefined)
+    setNotice(undefined)
+  }
+
+  function endChange() {
+    setChange(undefined)
+    setSelected(new Set())
   }
 
   /** The Hold changed on the server: show it, tell other tabs, and refresh the seat map. */
@@ -161,12 +193,71 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
     }
   }
 
+  /**
+   * Asks the server to replace the selection of the Hold as it was at `from.revision` with
+   * `seatIds`. All or nothing: unless it succeeds, the Hold keeps its seats. Never extends the deadline.
+   */
+  async function replaceSeats(from: Change, seatIds: number[]) {
+    setBusy(true)
+    setMessage(undefined)
+    setNotice(undefined)
+    try {
+      const result = await replaceHold(from.holdId, from.revision, seatIds)
+      switch (result.kind) {
+        case 'replaced':
+          setChange(undefined)
+          setSelected(new Set())
+          holdChanged(result.hold, 'Your Hold now has these seats. Its deadline has not changed.')
+          break
+        case 'seatsUnavailable': {
+          const taken = new Set(result.seats.map((seat) => seat.id))
+          setSelected(new Set(seatIds.filter((id) => !taken.has(id))))
+          setMessage({ text: `${result.message} Your Hold was not changed; those seats were removed from your selection.` })
+          onRefresh()
+          break
+        }
+        case 'stale':
+          staleHold(result.hold, result.message)
+          break
+        case 'ended':
+          setChange(undefined)
+          current.set(null)
+          setMessage({ text: endedMessage(result.hold.status) })
+          onRefresh()
+          break
+        case 'rejected':
+          setMessage({ text: result.message })
+          break
+      }
+    } catch (error) {
+      // The answer was lost, so the seats may or may not have changed: show the Hold as it is now.
+      setMessage({ text: `Could not change your seats: ${errorMessage(error)}. Your Hold is shown as it is now.` })
+      current.reload()
+      onRefresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Another tab or device changed the Hold first: nothing changed here, so show the Hold as it is now. */
+  function staleHold(latest: Hold, text: string) {
+    setChange(undefined)
+    setSelected(new Set())
+    current.set(latest)
+    setMessage({ text: `${text} Nothing was changed from this tab.` })
+    onRefresh()
+  }
+
   async function cancel(target: Hold) {
     setBusy(true)
     setMessage(undefined)
     try {
-      const result = await cancelHold(target.id)
-      holdChanged(null, endedMessage(result.status))
+      const result = await cancelHold(target.id, target.revision)
+      if (result.kind === 'stale') {
+        staleHold(result.hold, result.message)
+      } else {
+        holdChanged(null, endedMessage(result.hold.status))
+      }
     } catch (error) {
       setMessage({ text: `Could not cancel the Hold: ${errorMessage(error)}. Please try again.` })
       current.reload()
@@ -220,7 +311,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
         </li>
       </ul>
 
-      <SeatMap seats={show.seats} selected={selected} held={heldIds} onToggle={toggle} />
+      <SeatMap seats={show.seats} selected={selected} held={heldIds} selectable={selectable} onToggle={toggle} />
 
       <aside className="selection" aria-live="polite">
         {message && (
@@ -241,8 +332,49 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
             </button>
           </p>
         )}
-        {holdHere ? (
-          <HoldPanel hold={holdHere} busy={busy} onCancel={(target) => void cancel(target)} onExpired={countdownEnded} />
+        {holdHere && changing ? (
+          <>
+            <h2>Change your seats</h2>
+            <p className="countdown">
+              Your Hold ends in <Countdown hold={holdHere} onExpired={countdownEnded} />
+            </p>
+            {selection.length === 0 ? (
+              <p>Select at least one seat. To release every seat, keep your current seats and cancel the Hold.</p>
+            ) : (
+              <>
+                <SeatList seats={selection} onRemove={toggle} />
+                <Total count={selection.length} amount={total} />
+              </>
+            )}
+            <p className="hint">Your current seats stay held until the change succeeds, and the deadline stays the same.</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || selection.length === 0 || sameSeats(selectionIds, [...heldIds])}
+                onClick={() => void replaceSeats(changing, selectionIds)}
+              >
+                {busy ? 'Changing…' : 'Hold these seats instead'}
+              </button>
+              <button type="button" disabled={busy} onClick={endChange}>
+                Keep current seats
+              </button>
+            </div>
+          </>
+        ) : holdHere ? (
+          <HoldPanel
+            hold={holdHere}
+            busy={busy}
+            onChange={startChange}
+            onRemove={(target, seat) =>
+              void replaceSeats(
+                changeOf(target),
+                target.seats.filter((s) => s.id !== seat.id).map((s) => s.id),
+              )
+            }
+            onCancel={(target) => void cancel(target)}
+            onExpired={countdownEnded}
+          />
         ) : (
           <>
             {hold !== null && <OtherShowHold hold={hold} onExpired={countdownEnded} />}
@@ -253,7 +385,11 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
               <>
                 <SeatList seats={selection} onRemove={toggle} />
                 <Total count={selection.length} amount={total} />
-                <p className="hint">Nothing is reserved yet: the seats stay open to everyone until you hold them.</p>
+                <p className="hint">
+                  {hold === null
+                    ? 'Nothing is reserved yet: the seats stay open to everyone until you hold them.'
+                    : 'Your current Hold keeps its seats until you move it here, and its deadline stays the same.'}
+                </p>
                 {auth.status === 'signedOut' && (
                   <p>
                     <a href={signIn} onClick={onLinkClick(signIn)}>
@@ -262,14 +398,24 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
                     — your selection stays.
                   </p>
                 )}
-                {signedIn && (
+                {signedIn && hold === null && (
                   <button
                     type="button"
                     className="primary"
-                    disabled={busy || hold !== null || current.state.kind !== 'loaded'}
+                    disabled={busy || current.state.kind !== 'loaded'}
                     onClick={() => void holdSeats()}
                   >
                     {busy ? 'Holding…' : `Hold ${selection.length === 1 ? 'this seat' : 'these seats'}`}
+                  </button>
+                )}
+                {signedIn && hold !== null && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => void replaceSeats(changeOf(hold), selectionIds)}
+                  >
+                    {busy ? 'Moving…' : `Move your Hold to ${selection.length === 1 ? 'this seat' : 'these seats'}`}
                   </button>
                 )}
               </>
@@ -285,15 +431,22 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
   )
 }
 
-/** The Customer's active Hold on this Show: its seats, total and countdown, and a way to cancel it. */
+/**
+ * The Customer's active Hold on this Show: its seats, total and countdown, and ways to change its
+ * seats, remove one of several, or cancel it.
+ */
 function HoldPanel({
   hold,
   busy,
+  onChange,
+  onRemove,
   onCancel,
   onExpired,
 }: {
   hold: Hold
   busy: boolean
+  onChange: (hold: Hold) => void
+  onRemove: (hold: Hold, seat: HeldSeat) => void
   onCancel: (hold: Hold) => void
   onExpired: (hold: Hold) => void
 }) {
@@ -304,15 +457,20 @@ function HoldPanel({
       <p className="countdown">
         Held for you for <Countdown hold={hold} onExpired={onExpired} />
       </p>
-      <SeatList seats={hold.seats} />
+      <SeatList seats={hold.seats} onRemove={hold.seats.length > 1 && !busy ? (seat) => onRemove(hold, seat) : undefined} />
       <Total count={hold.seats.length} amount={total} />
       <p className="hint">
         Only you see this countdown; everyone else sees these seats as unavailable. When it reaches zero the seats are
         released.
       </p>
-      <button type="button" disabled={busy} onClick={() => onCancel(hold)}>
-        {busy ? 'Cancelling…' : 'Cancel Hold'}
-      </button>
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => onChange(hold)}>
+          Change seats
+        </button>
+        <button type="button" disabled={busy} onClick={() => onCancel(hold)}>
+          Cancel Hold
+        </button>
+      </div>
     </>
   )
 }
@@ -326,8 +484,8 @@ function OtherShowHold({ hold, onExpired }: { hold: Hold; onExpired: (hold: Hold
       {hold.show.venueName}, <Countdown hold={hold} onExpired={onExpired} /> left.{' '}
       <a href={path} onClick={onLinkClick(path)}>
         Go to your Hold
-      </a>{' '}
-      — cancel it there to hold seats for this Show.
+      </a>
+      , or select seats here to move your Hold to this Show with the same deadline.
     </p>
   )
 }
@@ -407,12 +565,15 @@ function SeatMap({
   seats,
   selected,
   held,
+  selectable,
   onToggle,
 }: {
   seats: ShowSeatView[]
   selected: ReadonlySet<number>
   /** ShowSeats in the viewer's own Hold, which the server reports as unavailable like any other. */
   held: ReadonlySet<number>
+  /** Whether the viewer may select or deselect the seat now. */
+  selectable: (seat: ShowSeatView) => boolean
   onToggle: (seat: ShowSeatView) => void
 }) {
   const rows = new Map<string, ShowSeatView[]>()
@@ -428,15 +589,17 @@ function SeatMap({
           <span className="row-label">{row}</span>
           {rowSeats.map((seat) => {
             const isHeld = held.has(seat.id)
-            const isSelected = seat.available && selected.has(seat.id)
+            const canSelect = selectable(seat)
+            const isSelected = canSelect && selected.has(seat.id)
             const category = categoryName(seat.category)
             const state = isHeld ? ', in your Hold' : seat.available ? '' : ', unavailable'
+            const look = isSelected ? ' selected' : isHeld ? ' held' : seat.available ? '' : ' unavailable'
             return (
               <button
                 key={seat.id}
                 type="button"
-                className={`seat ${seat.category.toLowerCase()}${isSelected ? ' selected' : ''}${isHeld ? ' held' : seat.available ? '' : ' unavailable'}`}
-                disabled={!seat.available}
+                className={`seat ${seat.category.toLowerCase()}${look}`}
+                disabled={!canSelect}
                 aria-pressed={isSelected}
                 aria-label={`${seat.label}, ${category}, ${formatVnd(seat.price)}${state}`}
                 title={`${seat.label} · ${category} · ${formatVnd(seat.price)}${isHeld ? ' · in your Hold' : ''}`}

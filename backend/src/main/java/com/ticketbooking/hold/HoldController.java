@@ -1,6 +1,9 @@
 package com.ticketbooking.hold;
 
+import com.ticketbooking.hold.HoldView.HoldStatus;
 import com.ticketbooking.hold.Holds.Acquisition;
+import com.ticketbooking.hold.Holds.Cancellation;
+import com.ticketbooking.hold.Holds.Replacement;
 import com.ticketbooking.hold.Holds.SeatRef;
 import com.ticketbooking.identity.SignedInCustomer;
 import com.ticketbooking.shared.web.ApiError;
@@ -49,13 +52,8 @@ class HoldController {
             case Acquisition.Retried(HoldView hold) -> ResponseEntity.ok(hold);
             case Acquisition.RequestReused() -> ApiError.response(HttpStatus.UNPROCESSABLE_CONTENT,
                     "This request was already used to hold other seats. Start a new acquisition.");
-            case Acquisition.SeatsUnavailable(List<SeatRef> seats) -> conflict(new SeatsUnavailableError(
-                    HttpStatus.CONFLICT.value(), HttpStatus.CONFLICT.getReasonPhrase(),
-                    "Some of these seats are no longer available: "
-                            + seats.stream().map(SeatRef::label).collect(Collectors.joining(", ")) + ".",
-                    "SEATS_UNAVAILABLE", seats));
-            case Acquisition.HoldExists(HoldView hold) -> conflict(new HoldExistsError(
-                    HttpStatus.CONFLICT.value(), HttpStatus.CONFLICT.getReasonPhrase(),
+            case Acquisition.SeatsUnavailable(List<SeatRef> seats) -> conflict(seatsUnavailable(seats));
+            case Acquisition.HoldExists(HoldView hold) -> conflict(holdConflict(
                     "You already have a Hold. Cancel it before holding other seats.", "HOLD_EXISTS", hold));
             case Acquisition.Invalid(String message) -> ApiError.response(HttpStatus.BAD_REQUEST, message);
         };
@@ -74,13 +72,58 @@ class HoldController {
     }
 
     @PostMapping("/{holdId}/cancel")
-    @Operation(summary = "Cancel a Hold and release its ShowSeats at once; a cancelled or expired Hold is returned unchanged")
-    HoldView cancel(@PathVariable long holdId, @AuthenticationPrincipal SignedInCustomer customer) {
-        return holds.cancel(customer.id(), holdId).orElseThrow(NotFound::new);
+    @Operation(summary = "Cancel a Hold made at the given revision and release its ShowSeats at once; a cancelled or expired Hold is returned unchanged")
+    ResponseEntity<?> cancel(@PathVariable long holdId, @Valid @RequestBody CancelRequest request,
+                             @AuthenticationPrincipal SignedInCustomer customer) {
+        return switch (holds.cancel(customer.id(), holdId, request.revision())) {
+            case Cancellation.Cancelled(HoldView hold) -> ResponseEntity.ok(hold);
+            case Cancellation.Stale(HoldView hold) -> conflict(stale(hold));
+            case Cancellation.NotFound() -> throw new NotFound();
+        };
     }
 
-    /** Nothing changed: the Customer must cancel {@code hold} first. */
-    record HoldExistsError(int status, String error, String message, String reason, HoldView hold) {
+    @PostMapping("/{holdId}/replace")
+    @Operation(summary = "Replace the selection of an active Hold made at the given revision with one to six ShowSeats of any one Show, all or nothing, keeping its deadline")
+    ResponseEntity<?> replace(@PathVariable long holdId, @Valid @RequestBody ReplaceRequest request,
+                              @AuthenticationPrincipal SignedInCustomer customer) {
+        Replacement replacement = holds.replace(customer.id(), holdId, request.revision(), request.showSeatIds());
+        return switch (replacement) {
+            case Replacement.Replaced(HoldView hold) -> ResponseEntity.ok(hold);
+            case Replacement.SeatsUnavailable(List<SeatRef> seats) -> conflict(seatsUnavailable(seats));
+            case Replacement.Stale(HoldView hold) -> conflict(stale(hold));
+            case Replacement.NotActive(HoldView hold) -> conflict(holdConflict(
+                    hold.status() == HoldStatus.EXPIRED
+                            ? "Your Hold has expired. Hold seats again to continue."
+                            : "Your Hold was cancelled. Hold seats again to continue.",
+                    "HOLD_NOT_ACTIVE", hold));
+            case Replacement.Invalid(String message) -> ApiError.response(HttpStatus.BAD_REQUEST, message);
+            case Replacement.NotFound() -> throw new NotFound();
+        };
+    }
+
+    /**
+     * Nothing changed because of the Customer's Hold, which is returned in its current state for
+     * the browser to show: {@code HOLD_EXISTS} (cancel or replace it first), {@code STALE_HOLD}
+     * (changed since the revision the request named) or {@code HOLD_NOT_ACTIVE} (cancelled or expired).
+     */
+    record HoldConflictError(int status, String error, String message, String reason, HoldView hold) {
+    }
+
+    private static HoldConflictError holdConflict(String message, String reason, HoldView hold) {
+        return new HoldConflictError(HttpStatus.CONFLICT.value(), HttpStatus.CONFLICT.getReasonPhrase(), message,
+                reason, hold);
+    }
+
+    private static HoldConflictError stale(HoldView hold) {
+        return holdConflict("Your Hold was changed in another tab or device. Review it and try again.", "STALE_HOLD",
+                hold);
+    }
+
+    private static SeatsUnavailableError seatsUnavailable(List<SeatRef> seats) {
+        return new SeatsUnavailableError(HttpStatus.CONFLICT.value(), HttpStatus.CONFLICT.getReasonPhrase(),
+                "Some of these seats are no longer available: "
+                        + seats.stream().map(SeatRef::label).collect(Collectors.joining(", ")) + ".",
+                "SEATS_UNAVAILABLE", seats);
     }
 
     private static ResponseEntity<?> conflict(Object body) {
@@ -97,5 +140,13 @@ class HoldController {
      * lost response, and a new one for each new acquisition.
      */
     record AcquireRequest(@NotNull UUID requestId, @NotNull List<@NotNull Long> showSeatIds) {
+    }
+
+    /** {@code revision} is the Hold's revision the Customer decided to cancel. */
+    record CancelRequest(@NotNull Integer revision) {
+    }
+
+    /** {@code revision} is the Hold's revision the selection was changed from. */
+    record ReplaceRequest(@NotNull Integer revision, @NotNull List<@NotNull Long> showSeatIds) {
     }
 }

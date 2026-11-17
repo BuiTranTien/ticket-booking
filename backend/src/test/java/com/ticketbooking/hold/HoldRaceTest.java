@@ -15,9 +15,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
 
 /**
- * Competing Holds (docs/verification-cases.md, C-01, C-02, C-03 and C-05): {@value Race#THREADS}
+ * Competing Holds (docs/verification-cases.md, C-01 to C-05): {@value Race#THREADS}
  * requests released together, {@value Race#REPETITIONS} times on fresh data, with the shared SQL
  * invariants checked after each repetition. Only outcomes are asserted, never who won.
  */
@@ -88,6 +89,45 @@ class HoldRaceTest {
     }
 
     @Test
+    void c04_a_replacement_racing_acquisitions_of_the_seats_it_releases_and_takes_leaves_one_owner_per_seat() {
+        race.repeat(repetition -> {
+            List<BrowserSession> contenders = newCustomers(Race.THREADS);
+            long a1 = showSeatId("A1");
+            long a2 = showSeatId("A2");
+            long a3 = showSeatId("A3");
+            BrowserSession replacer = contenders.getFirst();
+            JsonNode hold = acquire(replacer, UUID.randomUUID(), a1, a2).body();
+
+            // Contender 0 replaces A1, A2 with A2, A3; odd contenders want the released A1, even ones A3.
+            Outcomes<ApiResponse> outcomes = repetition.run(i -> i == 0
+                    ? replacer.post("/api/holds/" + hold.get("id").asLong() + "/replace",
+                            Map.of("revision", hold.get("revision").asInt(), "showSeatIds", List.of(a2, a3)))
+                    : acquire(contenders.get(i), UUID.randomUUID(), i % 2 == 1 ? a1 : a3));
+
+            assertThat(outcomes.failures()).isEmpty();
+            ApiResponse replacement = outcomes.successes().getFirst();
+            List<ApiResponse> forA1 = IntStream.range(1, Race.THREADS).filter(i -> i % 2 == 1)
+                    .mapToObj(outcomes.successes()::get).toList();
+            List<ApiResponse> forA3 = IntStream.range(1, Race.THREADS).filter(i -> i % 2 == 0)
+                    .mapToObj(outcomes.successes()::get).toList();
+            if (replacement.status() == 200) {
+                assertThat(heldShowSeats(hold)).containsExactly(a2, a3);
+                assertThat(forA1.stream().filter(response -> response.status() == 201)).hasSizeLessThanOrEqualTo(1);
+                assertThat(forA3).extracting(ApiResponse::status).containsOnly(409);
+            } else {
+                assertThat(replacement.status()).isEqualTo(409);
+                assertThat(replacement.body().get("reason").asString()).isEqualTo("SEATS_UNAVAILABLE");
+                assertThat(heldShowSeats(hold)).as("all or nothing").containsExactly(a1, a2);
+                assertThat(forA1).extracting(ApiResponse::status).containsOnly(409);
+                assertThat(forA3).extracting(ApiResponse::status).containsOnlyOnce(201);
+            }
+            assertThat(holdsOn(a1)).isLessThanOrEqualTo(1);
+            assertThat(holdsOn(a2)).isEqualTo(1);
+            assertThat(holdsOn(a3)).isLessThanOrEqualTo(1);
+        });
+    }
+
+    @Test
     void c05_retries_of_one_acquisition_return_the_same_hold_and_deadline() {
         race.repeat(repetition -> {
             BrowserSession customer = newCustomers(1).getFirst();
@@ -153,6 +193,11 @@ class HoldRaceTest {
                         join venue v on v.id = s.venue_id
                         where e.name = 'Event 1' and v.name = 'Venue A' and st.label = ?""")
                 .param(label).query(Long.class).single();
+    }
+
+    private List<Long> heldShowSeats(JsonNode hold) {
+        return jdbc.sql("select show_seat_id from hold_show_seat where hold_id = ? order by show_seat_id")
+                .param(hold.get("id").asLong()).query(Long.class).list();
     }
 
     private long holdCount() {

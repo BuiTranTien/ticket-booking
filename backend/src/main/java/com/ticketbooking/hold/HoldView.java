@@ -11,8 +11,11 @@ import java.util.List;
  * <p>{@code status} is judged by the server Clock at {@code serverTime}: a Hold is {@code EXPIRED}
  * from its deadline on, whether or not anything has touched it since. The browser counts down
  * from {@code deadline - serverTime}, so a wrong clock on the Customer's device does not matter.
+ *
+ * <p>{@code revision} grows each time the Hold's selection is replaced. Replacing or cancelling it
+ * names the revision the browser last saw, so a change from a stale tab is rejected instead of applied.
  */
-record HoldView(long id, HoldStatus status, Instant deadline, Instant serverTime, ShowRef show,
+record HoldView(long id, int revision, HoldStatus status, Instant deadline, Instant serverTime, ShowRef show,
                 List<HeldSeat> seats) {
 
     enum HoldStatus {
