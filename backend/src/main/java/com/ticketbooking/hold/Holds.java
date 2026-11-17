@@ -5,6 +5,7 @@ import com.ticketbooking.hold.HoldView.HeldSeat;
 import com.ticketbooking.hold.HoldView.HoldStatus;
 import com.ticketbooking.hold.HoldView.ShowRef;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -88,38 +90,34 @@ class Holds {
      * existing Hold changes unless a new Hold is created.
      */
     Acquisition acquire(long customer, UUID requestId, List<Long> showSeatIds) {
-        if (showSeatIds.isEmpty()) {
-            return new Acquisition.Invalid("Choose at least one seat.");
+        Optional<String> invalid = invalidSelection(showSeatIds);
+        if (invalid.isPresent()) {
+            return new Acquisition.Invalid(invalid.get());
         }
-        if (showSeatIds.size() > MAX_SEATS) {
-            return new Acquisition.Invalid("A Hold can have at most " + MAX_SEATS + " seats.");
-        }
-        List<Long> seats = showSeatIds.stream().sorted().distinct().toList();
-        if (seats.size() != showSeatIds.size()) {
-            return new Acquisition.Invalid("Each seat can be chosen only once.");
-        }
+        List<Long> seats = showSeatIds.stream().sorted().toList();
         return transaction.execute(status -> {
             lockCustomer(customer);
             Optional<Long> earlier = holdOfRequest(customer, requestId);
             if (earlier.isPresent()) {
                 HoldView hold = view(customer, earlier.get(), now()).orElseThrow();
                 List<Long> heldSeats = hold.seats().stream().map(HeldSeat::id).sorted().toList();
-                return heldSeats.equals(seats) ? new Acquisition.Retried(hold) : new Acquisition.RequestReused();
+                // Once its selection has been replaced, the Hold no longer shows what the request
+                // asked for, so any repeat of that request is taken as a retry.
+                boolean replaced = hold.revision() > 1;
+                return replaced || heldSeats.equals(seats) ? new Acquisition.Retried(hold) : new Acquisition.RequestReused();
             }
             List<LockedSeat> locked = lockShowSeats(seats);
-            if (locked.size() != seats.size()) {
-                return new Acquisition.Invalid("Some of these seats do not exist.");
+            Optional<String> wrongSeats = invalidShowSeats(locked, seats.size());
+            if (wrongSeats.isPresent()) {
+                return new Acquisition.Invalid(wrongSeats.get());
             }
             long show = locked.getFirst().showId();
-            if (locked.stream().anyMatch(seat -> seat.showId() != show)) {
-                return new Acquisition.Invalid("All seats of a Hold must be for the same Show.");
-            }
             Instant now = now();
             Optional<Long> active = activeHold(customer, now);
             if (active.isPresent()) {
                 return new Acquisition.HoldExists(view(customer, active.get(), now).orElseThrow());
             }
-            List<SeatRef> unavailable = unavailable(seats, now);
+            List<SeatRef> unavailable = unavailable(seats, now, null);
             if (!unavailable.isEmpty()) {
                 return new Acquisition.SeatsUnavailable(unavailable);
             }
@@ -135,6 +133,80 @@ class Holds {
         });
     }
 
+    /** The outcome of a request to replace a Hold's selection. Anything but {@link Replaced} changed nothing. */
+    sealed interface Replacement {
+
+        /** The Hold now has exactly the new selection, with its original deadline. */
+        record Replaced(HoldView hold) implements Replacement {
+        }
+
+        /** These ShowSeats of the new selection are Sold or reserved by someone else. */
+        record SeatsUnavailable(List<SeatRef> showSeats) implements Replacement {
+        }
+
+        /** The request was made from an older revision than {@code hold}, which is the current state. */
+        record Stale(HoldView hold) implements Replacement {
+        }
+
+        /** {@code hold} is cancelled or expired and can no longer change. */
+        record NotActive(HoldView hold) implements Replacement {
+        }
+
+        /** The new selection is not a possible Hold; {@code message} explains why. */
+        record Invalid(String message) implements Replacement {
+        }
+
+        /** Another Customer's Hold or an unknown id. */
+        record NotFound() implements Replacement {
+        }
+    }
+
+    /**
+     * Replaces the selection of the Customer's Hold made at {@code revision} with
+     * {@code showSeatIds}, which may be of another Show: the new ShowSeats are reserved and the
+     * ones left out released together, or nothing changes. The deadline never changes.
+     */
+    Replacement replace(long customer, long hold, int revision, List<Long> showSeatIds) {
+        Optional<String> invalid = invalidSelection(showSeatIds);
+        if (invalid.isPresent()) {
+            return new Replacement.Invalid(invalid.get());
+        }
+        List<Long> seats = showSeatIds.stream().sorted().toList();
+        return transaction.execute(status -> {
+            lockCustomer(customer);
+            Optional<Integer> currentRevision = lockHold(customer, hold);
+            if (currentRevision.isEmpty()) {
+                return new Replacement.NotFound();
+            }
+            List<Long> held = jdbc.sql("select show_seat_id from hold_show_seat where hold_id = ?")
+                    .param(hold).query(Long.class).list();
+            List<Long> toLock = Stream.concat(seats.stream(), held.stream()).sorted().distinct().toList();
+            List<LockedSeat> locked = lockShowSeats(toLock).stream().filter(seat -> seats.contains(seat.id())).toList();
+            Instant now = now();
+            if (activeHold(customer, now).filter(active -> active == hold).isEmpty()) {
+                return new Replacement.NotActive(view(customer, hold, now).orElseThrow());
+            }
+            if (currentRevision.get() != revision) {
+                return new Replacement.Stale(view(customer, hold, now).orElseThrow());
+            }
+            Optional<String> wrongSeats = invalidShowSeats(locked, seats.size());
+            if (wrongSeats.isPresent()) {
+                return new Replacement.Invalid(wrongSeats.get());
+            }
+            List<SeatRef> unavailable = unavailable(seats, now, hold);
+            if (!unavailable.isEmpty()) {
+                return new Replacement.SeatsUnavailable(unavailable);
+            }
+            jdbc.sql("delete from hold_show_seat where hold_id = ?").param(hold).update();
+            for (long seat : seats) {
+                jdbc.sql("insert into hold_show_seat (hold_id, show_seat_id) values (?, ?)").params(hold, seat).update();
+            }
+            jdbc.sql("update hold set show_id = ?, revision = revision + 1 where id = ?")
+                    .params(locked.getFirst().showId(), hold).update();
+            return new Replacement.Replaced(view(customer, hold, now).orElseThrow());
+        });
+    }
+
     /** The Customer's active Hold, if any: what every tab and device resumes. */
     Optional<HoldView> current(long customer) {
         Instant now = now();
@@ -146,24 +218,78 @@ class Holds {
         return view(customer, hold, now());
     }
 
+    /** The outcome of a request to cancel a Hold. */
+    sealed interface Cancellation {
+
+        /**
+         * {@code hold} is cancelled, or was already cancelled or expired and is returned unchanged,
+         * so a repeated cancellation is harmless.
+         */
+        record Cancelled(HoldView hold) implements Cancellation {
+        }
+
+        /** The active Hold was changed since {@code revision}; nothing changed and {@code hold} is its current state. */
+        record Stale(HoldView hold) implements Cancellation {
+        }
+
+        /** Another Customer's Hold or an unknown id. */
+        record NotFound() implements Cancellation {
+        }
+    }
+
     /**
-     * Cancels the Customer's Hold, releasing its ShowSeats at once, and returns it. A Hold that is
-     * already cancelled or expired is returned unchanged, so a repeated cancellation is harmless.
-     * Empty for another Customer's Hold or an unknown id.
+     * Cancels the Customer's Hold made at {@code revision}, releasing its ShowSeats at once. A Hold
+     * that is already cancelled or expired is returned unchanged whatever the revision.
      */
-    Optional<HoldView> cancel(long customer, long hold) {
+    Cancellation cancel(long customer, long hold, int revision) {
         return transaction.execute(status -> {
-            boolean found = jdbc.sql("select id from hold where id = ? and customer_id = ? for no key update")
-                    .params(hold, customer).query(Long.class).optional().isPresent();
-            if (!found) {
-                return Optional.<HoldView>empty();
+            Optional<Integer> currentRevision = lockHold(customer, hold);
+            if (currentRevision.isEmpty()) {
+                return new Cancellation.NotFound();
             }
             Instant now = now();
-            jdbc.sql("update hold set status = 'CANCELLED' where id = ? and status = 'ACTIVE' and deadline > ?")
-                    .params(hold, Timestamp.from(now))
-                    .update();
-            return view(customer, hold, now);
+            HoldView current = view(customer, hold, now).orElseThrow();
+            if (current.status() != HoldStatus.ACTIVE) {
+                return new Cancellation.Cancelled(current);
+            }
+            if (currentRevision.get() != revision) {
+                return new Cancellation.Stale(current);
+            }
+            jdbc.sql("update hold set status = 'CANCELLED' where id = ?").param(hold).update();
+            return new Cancellation.Cancelled(view(customer, hold, now).orElseThrow());
         });
+    }
+
+    /** Locks the Customer's Hold and returns its revision; empty for another Customer's Hold or an unknown id. */
+    private Optional<Integer> lockHold(long customer, long hold) {
+        return jdbc.sql("select revision from hold where id = ? and customer_id = ? for no key update")
+                .params(hold, customer).query(Integer.class).optional();
+    }
+
+    /** Why {@code showSeatIds} can never be a Hold, judged without the database: empty, too many or repeated. */
+    private static Optional<String> invalidSelection(List<Long> showSeatIds) {
+        if (showSeatIds.isEmpty()) {
+            return Optional.of("Choose at least one seat.");
+        }
+        if (showSeatIds.size() > MAX_SEATS) {
+            return Optional.of("A Hold can have at most " + MAX_SEATS + " seats.");
+        }
+        if (showSeatIds.stream().distinct().count() != showSeatIds.size()) {
+            return Optional.of("Each seat can be chosen only once.");
+        }
+        return Optional.empty();
+    }
+
+    /** Why the {@code requested} ShowSeats, of which {@code locked} exist, can never be a Hold. */
+    private static Optional<String> invalidShowSeats(List<LockedSeat> locked, int requested) {
+        if (locked.size() != requested) {
+            return Optional.of("Some of these seats do not exist.");
+        }
+        long show = locked.getFirst().showId();
+        if (locked.stream().anyMatch(seat -> seat.showId() != show)) {
+            return Optional.of("All seats of a Hold must be for the same Show.");
+        }
+        return Optional.empty();
     }
 
     private void lockCustomer(long customer) {
@@ -199,8 +325,9 @@ class Holds {
     /**
      * The ShowSeats among {@code ids} that are Sold or reserved at {@code now} by an active Hold
      * (not cancelled, before its deadline, not checked out) or a Pending Order before its deadline.
+     * The Hold {@code ignoredHold}, when not null, does not count: its seats are being replaced.
      */
-    private List<SeatRef> unavailable(List<Long> ids, Instant now) {
+    private List<SeatRef> unavailable(List<Long> ids, Instant now, Long ignoredHold) {
         return jdbc.sql("""
                         select ss.id, st.label
                         from show_seat ss
@@ -210,6 +337,7 @@ class Holds {
                                or exists (
                                    select 1 from hold_show_seat hs join hold h on h.id = hs.hold_id
                                    where hs.show_seat_id = ss.id and h.status = 'ACTIVE' and h.deadline > :now
+                                     and h.id is distinct from :ignoredHold
                                      and not exists (select 1 from customer_order o where o.hold_id = h.id))
                                or exists (
                                    select 1 from order_show_seat os join customer_order o on o.id = os.order_id
@@ -217,6 +345,7 @@ class Holds {
                         order by st.row_label, st.seat_number""")
                 .param("ids", ids.toArray(Long[]::new))
                 .param("now", Timestamp.from(now))
+                .param("ignoredHold", ignoredHold, Types.BIGINT)
                 .query((rs, row) -> new SeatRef(rs.getLong("id"), rs.getString("label")))
                 .list();
     }
@@ -228,7 +357,7 @@ class Holds {
 
     private Optional<HoldView> view(long customer, long hold, Instant now) {
         return jdbc.sql("""
-                        select h.id, h.status, h.deadline, s.id as show_id, e.name as event_name,
+                        select h.id, h.revision, h.status, h.deadline, s.id as show_id, e.name as event_name,
                                v.name as venue_name, v.time_zone, s.starts_at, s.ends_at
                         from hold h
                         join show s on s.id = h.show_id
@@ -238,7 +367,7 @@ class Holds {
                 .params(hold, customer)
                 .query((rs, row) -> {
                     Instant deadline = rs.getTimestamp("deadline").toInstant();
-                    return new HoldView(rs.getLong("id"), status(rs.getString("status"), deadline, now), deadline, now,
+                    return new HoldView(rs.getLong("id"), rs.getInt("revision"), status(rs.getString("status"), deadline, now), deadline, now,
                             new ShowRef(rs.getLong("show_id"), rs.getString("event_name"), rs.getString("venue_name"),
                                     rs.getString("time_zone"), rs.getTimestamp("starts_at").toInstant(),
                                     rs.getTimestamp("ends_at").toInstant()),

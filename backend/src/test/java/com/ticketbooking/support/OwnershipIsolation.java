@@ -16,7 +16,7 @@ import java.util.TreeMap;
  *
  * <pre>{@code
  * ApiResponse own = OwnershipIsolation.assertHiddenFromOthers(
- *         (as, id) -> as.post("/api/holds/" + id + "/cancel", null), owner, other, holdId, unknownHoldId);
+ *         (as, id) -> as.post("/api/holds/" + id + "/cancel", Map.of("revision", 1)), owner, other, holdId, unknownHoldId);
  * }</pre>
  *
  * Then assert, through the API and SQL, that the other Customer's request changed nothing.

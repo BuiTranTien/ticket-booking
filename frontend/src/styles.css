@@ -384,3 +384,14 @@ button.primary:disabled {
   border-radius: 6px;
   background: var(--premium-bg);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.actions button.primary {
+  margin-top: 0;
+}

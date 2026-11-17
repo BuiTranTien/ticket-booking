@@ -83,9 +83,14 @@ export interface HeldSeat {
   price: number
 }
 
-/** A Hold as its owner sees it. `status` is judged by the server's clock at `serverTime`. */
+/**
+ * A Hold as its owner sees it. `status` is judged by the server's clock at `serverTime`.
+ * `revision` grows with every change; replacing or cancelling names the revision the Customer saw,
+ * so a change from a stale tab is rejected instead of overwriting a newer one.
+ */
 export interface Hold {
   id: number
+  revision: number
   status: HoldStatus
   deadline: string
   serverTime: string
@@ -156,8 +161,67 @@ export async function fetchHold(holdId: number): Promise<Hold> {
   return response.ok ? withClockOffset(await response.json()) : failure(response)
 }
 
-/** Cancels the Hold; an already cancelled or expired Hold comes back unchanged. */
-export async function cancelHold(holdId: number): Promise<Hold> {
-  const response = await authorizedFetch(`/api/holds/${holdId}/cancel`, { method: 'POST' })
-  return response.ok ? withClockOffset(await response.json()) : failure(response)
+export type Replacement =
+  /** The Hold now has exactly the new seats, with its original deadline. */
+  | { kind: 'replaced'; hold: Hold }
+  | { kind: 'seatsUnavailable'; message: string; seats: { id: number; label: string }[] }
+  /** The Hold changed in another tab or device since `revision`; `hold` is how it is now. */
+  | { kind: 'stale'; message: string; hold: Hold }
+  /** The Hold is cancelled or expired, as `hold` shows, and can no longer change. */
+  | { kind: 'ended'; message: string; hold: Hold }
+  | { kind: 'rejected'; message: string }
+
+/**
+ * Asks the server to replace the selection of the Hold the Customer saw at `revision` with these
+ * ShowSeats, which may be of another Show. All or nothing: anything but `replaced` changed nothing.
+ */
+export async function replaceHold(holdId: number, revision: number, showSeatIds: number[]): Promise<Replacement> {
+  const response = await authorizedFetch(`/api/holds/${holdId}/replace`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision, showSeatIds }),
+  })
+  if (response.ok) {
+    return { kind: 'replaced', hold: withClockOffset(await response.json()) }
+  }
+  if (response.status === 409) {
+    const body = await response.json()
+    switch (body.reason) {
+      case 'STALE_HOLD':
+        return { kind: 'stale', message: body.message, hold: withClockOffset(body.hold) }
+      case 'HOLD_NOT_ACTIVE':
+        return { kind: 'ended', message: body.message, hold: withClockOffset(body.hold) }
+      case 'SEATS_UNAVAILABLE':
+        return { kind: 'seatsUnavailable', message: body.message, seats: body.unavailableShowSeats }
+    }
+  }
+  if (response.status === 400) {
+    return { kind: 'rejected', message: (await response.json()).message }
+  }
+  return failure(response)
+}
+
+export type Cancellation =
+  /** The Hold is cancelled, or had already ended and comes back unchanged. */
+  | { kind: 'cancelled'; hold: Hold }
+  /** The Hold changed in another tab or device since `revision`; `hold` is how it is now. */
+  | { kind: 'stale'; message: string; hold: Hold }
+
+/** Cancels the Hold the Customer saw at `revision`; an already cancelled or expired Hold comes back unchanged. */
+export async function cancelHold(holdId: number, revision: number): Promise<Cancellation> {
+  const response = await authorizedFetch(`/api/holds/${holdId}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision }),
+  })
+  if (response.ok) {
+    return { kind: 'cancelled', hold: withClockOffset(await response.json()) }
+  }
+  if (response.status === 409) {
+    const body = await response.json()
+    if (body.reason === 'STALE_HOLD') {
+      return { kind: 'stale', message: body.message, hold: withClockOffset(body.hold) }
+    }
+  }
+  return failure(response)
 }

@@ -229,11 +229,13 @@ class HoldLifecycleTest {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
         BrowserSession other = customers.signIn(CUSTOMER_2);
         UUID request = UUID.randomUUID();
-        long hold = acquire(owner, request, "A1", "A2").body().get("id").asLong();
+        JsonNode acquired = acquire(owner, request, "A1", "A2").body();
+        long hold = acquired.get("id").asLong();
+        int revision = acquired.get("revision").asInt();
         clock.advance(Duration.ofMinutes(1));
 
         ApiResponse cancelled = OwnershipIsolation.assertHiddenFromOthers(
-                (as, id) -> as.post("/api/holds/" + id + "/cancel", null), owner, other, hold, hold + 1000);
+                (as, id) -> cancel(as, id, revision), owner, other, hold, hold + 1000);
 
         assertThat(cancelled.status()).isEqualTo(200);
         assertThat(cancelled.body().get("status").asString()).isEqualTo("CANCELLED");
@@ -242,7 +244,7 @@ class HoldLifecycleTest {
         assertThat(available("A1", "A2")).containsExactly(true, true);
         assertThat(owner.get("/api/holds/current").status()).isEqualTo(204);
 
-        ApiResponse again = owner.post("/api/holds/" + hold + "/cancel", null);
+        ApiResponse again = cancel(owner, hold, revision);
         assertThat(again.status()).isEqualTo(200);
         assertThat(again.body().get("status").asString()).isEqualTo("CANCELLED");
 
@@ -255,10 +257,11 @@ class HoldLifecycleTest {
     @Test
     void cancelling_an_expired_hold_succeeds_and_leaves_it_expired() {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
-        long hold = acquire(owner, UUID.randomUUID(), "A1").body().get("id").asLong();
+        JsonNode acquired = acquire(owner, UUID.randomUUID(), "A1").body();
+        long hold = acquired.get("id").asLong();
         clock.set(Instant.parse("2030-01-01T09:05:00Z"));
 
-        ApiResponse cancelled = owner.post("/api/holds/" + hold + "/cancel", null);
+        ApiResponse cancelled = cancel(owner, hold, acquired.get("revision").asInt());
 
         assertThat(cancelled.status()).isEqualTo(200);
         assertThat(cancelled.body().get("status").asString()).isEqualTo("EXPIRED");
@@ -351,6 +354,10 @@ class HoldLifecycleTest {
 
     private long customerId(TestCustomers.Credentials credentials) {
         return jdbc.sql("select id from customer where email = ?").param(credentials.email()).query(Long.class).single();
+    }
+
+    private static ApiResponse cancel(BrowserSession customer, long hold, int revision) {
+        return customer.post("/api/holds/" + hold + "/cancel", Map.of("revision", revision));
     }
 
     private ApiResponse acquire(BrowserSession customer, UUID requestId, String... labels) {

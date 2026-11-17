@@ -54,7 +54,9 @@ class CustomerAccessTest {
 
         // Booking actions, existing or still to come, are private unless deliberately opened.
         assertThat(api.get("/api/holds/" + hold).status()).isEqualTo(401);
-        assertThat(api.post("/api/holds/" + hold + "/cancel", null).status()).isEqualTo(401);
+        assertThat(api.post("/api/holds/" + hold + "/cancel", Map.of("revision", 1)).status()).isEqualTo(401);
+        assertThat(api.post("/api/holds/" + hold + "/replace", Map.of("revision", 1, "showSeatIds", new long[] {1}))
+                .status()).isEqualTo(401);
         assertThat(api.get("/api/holds/current").status()).isEqualTo(401);
         assertThat(api.post("/api/holds", Map.of("showSeatIds", new long[] {1, 2})).status()).isEqualTo(401);
         assertThat(api.get("/api/orders/1").status()).isEqualTo(401);
@@ -62,7 +64,7 @@ class CustomerAccessTest {
         assertThat(api.get("/api/tickets").status()).isEqualTo(401);
         assertThat(api.get("/api/me").status()).isEqualTo(401);
 
-        assertThat(holdStatus(hold)).as("the rejected cancellation changed nothing").isEqualTo("ACTIVE");
+        assertThat(holdStatus(hold)).as("the rejected changes changed nothing").isEqualTo("ACTIVE");
     }
 
     @Test
@@ -87,7 +89,8 @@ class CustomerAccessTest {
         assertThat(read.body().get("status").asString()).isEqualTo("ACTIVE");
 
         ApiResponse cancel = OwnershipIsolation.assertHiddenFromOthers(
-                (as, id) -> as.post("/api/holds/" + id + "/cancel", null), owner, other, hold, nonexistent);
+                (as, id) -> as.post("/api/holds/" + id + "/cancel", Map.of("revision", 1)), owner, other, hold,
+                nonexistent);
         assertThat(cancel.body().get("status").asString()).isEqualTo("CANCELLED");
         assertThat(holdStatus(hold)).isEqualTo("CANCELLED");
     }
