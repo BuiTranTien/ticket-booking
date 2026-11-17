@@ -7,6 +7,9 @@ Shared domain language for discovering Shows and booking reserved seats.
 **Customer**:
 A customer account that owns its holds, Orders and tickets. Ownership remains with that Customer across sign-in sessions.
 
+**Session**:
+A Customer's sign-in on one browser, lasting a fixed seven days from signing in. Logging out ends that Session at once; the Customer's other Sessions stay active. A Session proves who the Customer is but owns nothing: Holds, Orders and Tickets belong to the Customer.
+
 **Event**:
 An event that can be presented through multiple Shows.
 

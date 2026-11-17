@@ -1,19 +1,26 @@
 package com.ticketbooking.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
 import org.springframework.core.env.Environment;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Drives the running application over real HTTP, exactly as the browser app does. Thread-safe,
- * so race cases can share one instance across threads.
+ * so race cases can share one instance across threads. Requests are anonymous unless they go
+ * through a {@link BrowserSession} from {@link #signIn}.
  */
 public final class ApiClient {
 
@@ -30,9 +37,36 @@ public final class ApiClient {
     }
 
     public ApiResponse get(String path) {
-        HttpResponse<String> response = send(HttpRequest.newBuilder(uri(path)).GET().header("Accept", "application/json"));
-        String body = response.body();
-        return new ApiResponse(response.statusCode(), body.isBlank() ? null : JSON.readTree(body));
+        return send("GET", path, null, Map.of());
+    }
+
+    public ApiResponse post(String path, Object body) {
+        return send("POST", path, body, Map.of());
+    }
+
+    /**
+     * Any JSON request. {@code body} is serialised as JSON unless {@code null}; {@code headers}
+     * are added as given (for example {@code Authorization} or {@code Cookie}).
+     */
+    public ApiResponse send(String method, String path, Object body, Map<String, String> headers) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri(path)).header("Accept", "application/json");
+        headers.forEach(request::header);
+        if (body == null) {
+            request.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            request.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+        }
+        HttpResponse<String> response = send(request);
+        String text = response.body();
+        return new ApiResponse(response.statusCode(), text.isBlank() ? null : JSON.readTree(text), response.headers());
+    }
+
+    /** Signs in through the API and returns the new session; fails the test if sign-in is refused. */
+    public BrowserSession signIn(String email, String password) {
+        ApiResponse response = post("/api/auth/sign-in", Map.of("email", email, "password", password));
+        assertThat(response.status()).as("sign-in of " + email).isEqualTo(200);
+        return new BrowserSession(this, response);
     }
 
     /** A GET for a non-JSON resource, such as a documentation page. */
@@ -56,8 +90,16 @@ public final class ApiClient {
         return URI.create("http://localhost:" + environment.getRequiredProperty("local.server.port") + path);
     }
 
-    /** An HTTP status and the parsed JSON body, or {@code null} for an empty body. */
-    public record ApiResponse(int status, JsonNode body) {
+    /** An HTTP status, the parsed JSON body (or {@code null} for an empty body) and the headers. */
+    public record ApiResponse(int status, JsonNode body, HttpHeaders headers) {
+
+        /** The cookie of that name this response sets, including one it clears. */
+        public Optional<HttpCookie> setCookie(String name) {
+            return headers.allValues("Set-Cookie").stream()
+                    .flatMap(header -> HttpCookie.parse(header).stream())
+                    .filter(cookie -> cookie.getName().equals(name))
+                    .findFirst();
+        }
     }
 
     /** {@code path} is where the response came from after following redirects. */

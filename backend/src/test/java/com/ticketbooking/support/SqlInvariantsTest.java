@@ -31,6 +31,9 @@ class SqlInvariantsTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    TestCustomers customers;
+
     Instant now;
     long show;
 
@@ -199,8 +202,7 @@ class SqlInvariantsTest {
     }
 
     private long insertCustomer() {
-        return jdbc.sql("insert into customer (email) values (?) returning id")
-                .param(UUID.randomUUID() + "@example.test").query(Long.class).single();
+        return customers.create();
     }
 
     private long insertHold(long customer, Instant deadline, long... showSeats) {

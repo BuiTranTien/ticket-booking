@@ -13,7 +13,18 @@ docker compose up --build
 - Browser app: http://localhost:8081
 - API documentation: http://localhost:8081/api/docs/ui (OpenAPI JSON at `/api/docs`)
 
-Reset all data by recreating the database volume: `docker compose down -v`, then start again.
+Reset all data by recreating the database volume: `docker compose down -v`, then start again. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
+
+### Demo accounts
+
+Browsing needs no account. Booking actions need one of the two seeded Customers, which have equal privileges; there is no registration or password recovery.
+
+| Email | Password |
+| --- | --- |
+| `customer1@example.com` | `customer1-password` |
+| `customer2@example.com` | `customer2-password` |
+
+A Session lasts seven days from signing in and survives reloads; logging out ends it at once in that browser only.
 
 ## Develop
 
@@ -35,6 +46,8 @@ Backend tests live in `backend/src/test/java`, with shared support in `com.ticke
 
 - `@IntegrationTest` runs the application on a random port against Testcontainers PostgreSQL and starts each test class from a freshly migrated and seeded schema.
 - `ApiClient` drives the running application over HTTP; `JdbcClient` gives direct SQL assertions.
+- `TestCustomers` signs in the seeded Customers or creates extra ones; each sign-in is a `BrowserSession` that sends its access token and refresh cookie like a browser.
+- `OwnershipIsolation` proves case A-02 for any Customer-owned resource: another Customer's resource and a nonexistent one get the identical Not Found.
 - `MutableClock` replaces the application `Clock`. Set or advance it; never sleep to wait for a deadline.
 - `SqlInvariants` checks the six shared invariants from the verification cases.
 - `Race` runs race cases: 20 repetitions on fresh data, 10 threads released by a start barrier, invariants asserted after each repetition.

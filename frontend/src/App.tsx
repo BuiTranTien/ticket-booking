@@ -1,9 +1,16 @@
+import { useEffect, useState } from 'react'
+import { currentEmail, logOut, restoreSession, useAuth } from './auth'
 import { CataloguePage } from './CataloguePage'
-import { onLinkClick, useRoute } from './navigation'
+import { currentPath, onLinkClick, signInPath, useRoute, type Route } from './navigation'
 import { ShowPage } from './ShowPage'
+import { SignInPage } from './SignInPage'
 
 export function App() {
   const route = useRoute()
+  const auth = useAuth()
+  const signIn = signInPath(currentPath())
+
+  useEffect(restoreSession, [])
 
   return (
     <>
@@ -11,17 +18,70 @@ export function App() {
         <a href="/" onClick={onLinkClick('/')} className="brand">
           Ticket Booking
         </a>
+        <AccountMenu route={route} />
       </header>
-      <main className="app-main">
-        {route.screen === 'catalogue' && <CataloguePage />}
-        {/* Keyed by Show so a different Show starts with an empty selection. */}
-        {route.screen === 'show' && <ShowPage key={route.showId} showId={route.showId} />}
-        {route.screen === 'notFound' && (
-          <p role="alert">
-            This page does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
-          </p>
-        )}
-      </main>
+      {auth.status === 'signedOut' && auth.notice && route.screen !== 'signIn' && (
+        <p role="alert" className="session-notice">
+          {auth.notice}{' '}
+          <a href={signIn} onClick={onLinkClick(signIn)}>
+            Sign in
+          </a>
+        </p>
+      )}
+      {auth.status === 'restoring' ? (
+        <main className="app-main">
+          <p>Loading…</p>
+        </main>
+      ) : (
+        // Keyed by who is signed in: switching accounts or logging out discards every screen's
+        // private data, and the screens load again for the new account.
+        <main className="app-main" key={currentEmail(auth) ?? 'anonymous'}>
+          {route.screen === 'catalogue' && <CataloguePage />}
+          {/* Keyed by Show so a different Show starts with its own selection. */}
+          {route.screen === 'show' && <ShowPage key={route.showId} showId={route.showId} />}
+          {route.screen === 'signIn' && <SignInPage />}
+          {route.screen === 'notFound' && (
+            <p role="alert">
+              This page does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+            </p>
+          )}
+        </main>
+      )}
     </>
   )
+}
+
+function AccountMenu({ route }: { route: Route }) {
+  const auth = useAuth()
+  const [error, setError] = useState<string>()
+
+  async function logOutHere() {
+    setError(undefined)
+    try {
+      await logOut()
+    } catch {
+      setError('Could not log out. Please try again.')
+    }
+  }
+
+  if (auth.status === 'signedIn') {
+    return (
+      <span className="account">
+        <span className="account-email">{auth.customer.email}</span>
+        <button type="button" className="link" onClick={() => void logOutHere()}>
+          Log out
+        </button>
+        {error && <span role="alert">{error}</span>}
+      </span>
+    )
+  }
+  if (auth.status === 'signedOut' && route.screen !== 'signIn') {
+    const path = signInPath(currentPath())
+    return (
+      <a className="account" href={path} onClick={onLinkClick(path)}>
+        Sign in
+      </a>
+    )
+  }
+  return null
 }

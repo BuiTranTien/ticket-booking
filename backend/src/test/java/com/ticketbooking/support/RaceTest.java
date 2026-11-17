@@ -32,7 +32,7 @@ class RaceTest {
 
             Race.Outcomes<Integer> outcomes = repetition.run(contender -> {
                 threadsSeen.add(Thread.currentThread());
-                return jdbc.sql("insert into customer (email) values (?)")
+                return jdbc.sql("insert into customer (email, password_hash) values (?, 'unused')")
                         .param(RACED_EMAIL).update();
             });
 
