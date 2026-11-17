@@ -46,9 +46,70 @@ a {
 }
 
 .app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
   padding: 0.75rem 1rem;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
+}
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.account-email {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.session-notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: var(--premium-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.sign-in {
+  display: grid;
+  gap: 1rem;
+  max-width: 24rem;
+}
+
+.sign-in label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.sign-in input {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.sign-in button[type='submit'] {
+  justify-self: start;
+  font: inherit;
+  padding: 0.5rem 1.25rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.sign-in button[type='submit']:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .brand {

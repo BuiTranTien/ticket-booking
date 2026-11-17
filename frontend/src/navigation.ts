@@ -4,11 +4,18 @@ import { useEffect, useState, type MouseEvent } from 'react'
  * The browser app's screens, addressed by URL so they survive reloads and can be linked. Uses the
  * History API directly; nginx serves index.html for every path.
  */
-export type Route = { screen: 'catalogue' } | { screen: 'show'; showId: number } | { screen: 'notFound' }
+export type Route =
+  | { screen: 'catalogue' }
+  | { screen: 'show'; showId: number }
+  | { screen: 'signIn' }
+  | { screen: 'notFound' }
 
 export function parseRoute(path: string): Route {
   if (path === '/' || path === '') {
     return { screen: 'catalogue' }
+  }
+  if (path === '/sign-in') {
+    return { screen: 'signIn' }
   }
   const show = /^\/shows\/(\d+)\/?$/.exec(path)
   if (show) {
@@ -21,10 +28,26 @@ export function showPath(showId: number): string {
   return `/shows/${showId}`
 }
 
+/** The sign-in screen, returning to `next` (an in-app path) afterwards. */
+export function signInPath(next: string): string {
+  return next === '/' ? '/sign-in' : `/sign-in?${new URLSearchParams({ next })}`
+}
+
+/** Where the sign-in screen returns to: only ever a path within this app. */
+export function signInNext(): string {
+  const next = new URLSearchParams(window.location.search).get('next')
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/'
+}
+
+/** The current in-app path, including its query. */
+export function currentPath(): string {
+  return window.location.pathname + window.location.search
+}
+
 const NAVIGATED = 'app:navigated'
 
 export function navigate(path: string): void {
-  if (path !== window.location.pathname) {
+  if (path !== currentPath()) {
     window.history.pushState(null, '', path)
     window.dispatchEvent(new Event(NAVIGATED))
     window.scrollTo(0, 0)

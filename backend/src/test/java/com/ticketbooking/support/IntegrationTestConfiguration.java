@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Beans shared by every {@link IntegrationTest}: real PostgreSQL, the test Clock and helpers. */
@@ -46,5 +47,10 @@ class IntegrationTestConfiguration {
     @Bean
     ApiClient apiClient(Environment environment) {
         return new ApiClient(environment);
+    }
+
+    @Bean
+    TestCustomers testCustomers(JdbcClient jdbc, ApiClient api, PasswordEncoder passwords) {
+        return new TestCustomers(jdbc, api, passwords);
     }
 }

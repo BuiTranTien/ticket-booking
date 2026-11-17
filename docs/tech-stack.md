@@ -50,11 +50,13 @@ Decided on 2026-11-16 in [#12](https://github.com/BuiTranTien/ticket-booking/iss
 | Node.js | 22 (CI and the frontend Docker build) | Current LTS line. |
 | React / TypeScript / Vite | React 19.3, TypeScript 7.0, Vite 8.3 | Current releases. |
 | CI | GitHub Actions: backend `./mvnw verify` (tests on the runner's Docker), frontend typecheck and build, then `docker compose build` | Build, test and package on every push. |
+| JWT library | Spring Security's OAuth2 resource server (`spring-boot-starter-oauth2-resource-server`, Nimbus JOSE) issues and verifies access tokens; HS256 with a key generated at startup | Decided on 2026-11-17 in [#14](https://github.com/BuiTranTien/ticket-booking/issues/14). Part of Spring Security, so no extra library. One backend instance signs and verifies, so a shared or configured key is not needed; a restart only costs one refresh. |
+| Session tokens in the browser | Access token in memory only; refresh token in an HttpOnly, SameSite=Strict cookie scoped to `/api/auth`, stored server-side as a SHA-256 hash with its session | Decided in #14. Reloads resume the session without exposing the refresh token to scripts; server-side session rows make logout immediate (ADR 0002). The cookie's `Secure` flag is off by default because the demo runs on plain HTTP; set `ticket-booking.auth.secure-cookie=true` behind HTTPS. |
 
 ## Open choices
 
 - QR library for the browser: decided with "My tickets and QR display" ([#23](https://github.com/BuiTranTien/ticket-booking/issues/23)).
-- Further frontend supporting libraries: chosen when a feature first needs one, and recorded here. Routing does not need one yet: the catalogue and seat map screens ([#13](https://github.com/BuiTranTien/ticket-booking/issues/13)) use the browser History API directly (`frontend/src/navigation.ts`). Reconsider a routing library when screens need nested layouts or route guards (for example sign-in in [#14](https://github.com/BuiTranTien/ticket-booking/issues/14)).
+- Further frontend supporting libraries: chosen when a feature first needs one, and recorded here. Routing does not need one yet: the catalogue and seat map screens ([#13](https://github.com/BuiTranTien/ticket-booking/issues/13)) use the browser History API directly (`frontend/src/navigation.ts`). Sign-in ([#14](https://github.com/BuiTranTien/ticket-booking/issues/14)) added one more screen without needing one either. Reconsider a routing library when screens need nested layouts or route guards.
 
 Use this stack when implementing. Resolve open choices explicitly and record the result here. Discuss replacement of an agreed technology with the user before making the change. Absence of application configuration does not mean the stack is undecided.
 

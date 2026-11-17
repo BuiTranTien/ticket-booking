@@ -12,7 +12,8 @@ import org.springframework.context.annotation.Import;
  * An integration test against the running application over HTTP on a random port, backed by a
  * real PostgreSQL in Testcontainers. Each class starts from a freshly seeded schema with the
  * {@link MutableClock} at its default instant. Inject {@link ApiClient}, {@link MutableClock},
- * {@link SqlInvariants}, {@link FreshDatabase} or a {@code JdbcClient} for direct SQL assertions.
+ * {@link TestCustomers}, {@link SqlInvariants}, {@link FreshDatabase} or a {@code JdbcClient} for
+ * direct SQL assertions.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

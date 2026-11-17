@@ -1,0 +1,87 @@
+package com.ticketbooking.identity;
+
+import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
+import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ticketbooking.support.ApiClient;
+import com.ticketbooking.support.ApiClient.ApiResponse;
+import com.ticketbooking.support.BrowserSession;
+import com.ticketbooking.support.FreshDatabase;
+import com.ticketbooking.support.IntegrationTest;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+/** Signing in with the two seeded demo accounts (ADR 0002). */
+@IntegrationTest
+class SignInTest {
+
+    @Autowired
+    ApiClient api;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    FreshDatabase freshDatabase;
+
+    @BeforeEach
+    void startWithoutSessions() {
+        freshDatabase.reset();
+    }
+
+    @Test
+    void both_seeded_customers_can_sign_in_and_are_recognised_by_their_session() {
+        BrowserSession first = api.signIn(CUSTOMER_1.email(), CUSTOMER_1.password());
+        BrowserSession second = api.signIn(CUSTOMER_2.email(), CUSTOMER_2.password());
+
+        ApiResponse me1 = first.get("/api/me");
+        ApiResponse me2 = second.get("/api/me");
+
+        assertThat(me1.status()).isEqualTo(200);
+        assertThat(me1.body().get("email").asString()).isEqualTo("customer1@example.com");
+        assertThat(me2.status()).isEqualTo(200);
+        assertThat(me2.body().get("email").asString()).isEqualTo("customer2@example.com");
+        assertThat(jdbc.sql("""
+                        select c.email from customer_session s join customer c on c.id = s.customer_id
+                        where s.revoked_at is null order by c.email""").query(String.class).list())
+                .containsExactly("customer1@example.com", "customer2@example.com");
+    }
+
+    @Test
+    void a_wrong_password_and_an_unknown_email_are_refused_alike() {
+        ApiResponse wrongPassword = api.post("/api/auth/sign-in",
+                Map.of("email", "customer1@example.com", "password", "customer2-password"));
+        ApiResponse unknownEmail = api.post("/api/auth/sign-in",
+                Map.of("email", "nobody@example.com", "password", "customer1-password"));
+
+        assertThat(wrongPassword.status()).isEqualTo(401);
+        assertThat(unknownEmail.status()).isEqualTo(401);
+        assertThat(wrongPassword.body()).isEqualTo(unknownEmail.body());
+        assertThat(wrongPassword.setCookie(BrowserSession.REFRESH_COOKIE)).isEmpty();
+        assertThat(jdbc.sql("select count(*) from customer_session").query(Long.class).single())
+                .as("no session is started").isZero();
+    }
+
+    @Test
+    void the_email_is_matched_whatever_its_case() {
+        ApiResponse response = api.post("/api/auth/sign-in",
+                Map.of("email", "Customer1@Example.COM", "password", "customer1-password"));
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.body().get("customer").get("email").asString()).isEqualTo("customer1@example.com");
+    }
+
+    @Test
+    void the_seed_holds_exactly_the_two_demo_customers_with_bcrypt_password_hashes() {
+        List<String> emails = jdbc.sql("select email from customer order by email").query(String.class).list();
+        List<String> hashes = jdbc.sql("select password_hash from customer").query(String.class).list();
+
+        assertThat(emails).containsExactly("customer1@example.com", "customer2@example.com");
+        assertThat(hashes).allSatisfy(hash -> assertThat(hash).startsWith("$2").doesNotContain("password"));
+    }
+}

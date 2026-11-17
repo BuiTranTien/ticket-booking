@@ -6,6 +6,7 @@ import com.ticketbooking.support.ApiClient;
 import com.ticketbooking.support.ApiClient.ApiResponse;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
+import com.ticketbooking.support.TestCustomers;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,6 +30,9 @@ class CatalogueApiTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    TestCustomers customers;
 
     @Test
     void an_anonymous_visitor_lists_both_events_with_their_shows_venues_times_and_prices() {
@@ -96,10 +100,10 @@ class CatalogueApiTest {
     void held_pending_and_sold_show_seats_are_unavailable_without_revealing_who_holds_them() {
         long show = showId("Event 1", "Venue A");
         Instant now = clock.instant();
-        long holder = insertCustomer("holder@example.test");
-        long buyer = insertCustomer("buyer@example.test");
-        long late = insertCustomer("late@example.test");
-        long other = insertCustomer("other@example.test");
+        long holder = customers.create("holder@example.test");
+        long buyer = customers.create("buyer@example.test");
+        long late = customers.create("late@example.test");
+        long other = customers.create("other@example.test");
         insertHold(holder, show, "ACTIVE", now.plusSeconds(300), "A1", "A2");
         insertHold(late, show, "ACTIVE", now, "A3");
         insertHold(other, show, "CANCELLED", now.plusSeconds(300), "A4");
@@ -161,10 +165,6 @@ class CatalogueApiTest {
                         select s.id from show s join event e on e.id = s.event_id join venue v on v.id = s.venue_id
                         where e.name = ? and v.name = ?""")
                 .params(event, venue).query(Long.class).single();
-    }
-
-    private long insertCustomer(String email) {
-        return jdbc.sql("insert into customer (email) values (?) returning id").param(email).query(Long.class).single();
     }
 
     private long insertHold(long customer, long show, String status, Instant deadline, String... labels) {

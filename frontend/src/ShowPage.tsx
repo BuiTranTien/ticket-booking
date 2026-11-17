@@ -1,7 +1,9 @@
 import { useCallback, useState } from 'react'
 import { fetchShow, NotFoundError, type ShowDetail, type ShowSeatView } from './api'
+import { currentEmail, useAuth } from './auth'
 import { categoryName, formatShowTime, formatVnd } from './format'
-import { onLinkClick } from './navigation'
+import { onLinkClick, showPath, signInPath } from './navigation'
+import { useSeatSelection } from './selection'
 import { errorMessage, useRemote } from './useRemote'
 
 /** A Hold covers at most six ShowSeats, so a selection never grows beyond that. */
@@ -35,11 +37,13 @@ export function ShowPage({ showId }: { showId: number }) {
 
 /**
  * The seat map with a selection kept only in this browser: selecting a seat reserves nothing.
- * Only available ShowSeats can be selected.
+ * Only available ShowSeats can be selected. The selection survives signing in.
  */
 function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () => void }) {
-  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
+  const auth = useAuth()
+  const [selected, setSelected] = useSeatSelection(show.id, currentEmail(auth))
   const [notice, setNotice] = useState<string>()
+  const signIn = signInPath(showPath(show.id))
 
   // Seats that became unavailable after a refresh drop out of the selection.
   const selection = show.seats.filter((seat) => seat.available && selected.has(seat.id))
@@ -110,6 +114,14 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
               <strong>{formatVnd(total)}</strong>
             </p>
             <p className="hint">Nothing is reserved yet: the seats stay open to everyone until you hold them.</p>
+            {auth.status === 'signedOut' && (
+              <p>
+                <a href={signIn} onClick={onLinkClick(signIn)}>
+                  Sign in to hold these seats
+                </a>{' '}
+                — your selection stays.
+              </p>
+            )}
           </>
         )}
         {notice && <p role="status">{notice}</p>}
