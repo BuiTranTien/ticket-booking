@@ -1,39 +1,27 @@
-import { useEffect, useState } from 'react'
-import { fetchSystemStatus, type SystemStatus } from './api'
-
-type State =
-  | { kind: 'loading' }
-  | { kind: 'loaded'; status: SystemStatus }
-  | { kind: 'failed'; message: string }
+import { CataloguePage } from './CataloguePage'
+import { onLinkClick, useRoute } from './navigation'
+import { ShowPage } from './ShowPage'
 
 export function App() {
-  const [state, setState] = useState<State>({ kind: 'loading' })
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchSystemStatus(controller.signal)
-      .then((status) => setState({ kind: 'loaded', status }))
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) })
-        }
-      })
-    return () => controller.abort()
-  }, [])
+  const route = useRoute()
 
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 640, margin: '3rem auto', padding: '0 1rem' }}>
-      <h1>Ticket Booking</h1>
-      {state.kind === 'loading' && <p>Contacting the server…</p>}
-      {state.kind === 'failed' && <p role="alert">Could not reach the server: {state.message}</p>}
-      {state.kind === 'loaded' && (
-        <dl>
-          <dt>Server time</dt>
-          <dd>{new Date(state.status.serverTime).toLocaleString()}</dd>
-          <dt>Database</dt>
-          <dd>{state.status.database}</dd>
-        </dl>
-      )}
-    </main>
+    <>
+      <header className="app-header">
+        <a href="/" onClick={onLinkClick('/')} className="brand">
+          Ticket Booking
+        </a>
+      </header>
+      <main className="app-main">
+        {route.screen === 'catalogue' && <CataloguePage />}
+        {/* Keyed by Show so a different Show starts with an empty selection. */}
+        {route.screen === 'show' && <ShowPage key={route.showId} showId={route.showId} />}
+        {route.screen === 'notFound' && (
+          <p role="alert">
+            This page does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+          </p>
+        )}
+      </main>
+    </>
   )
 }

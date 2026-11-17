@@ -181,18 +181,19 @@ class SqlInvariantsTest {
     }
 
     private long insertShow() {
-        long venue = jdbc.sql("insert into venue (name) values ('Invariant Venue') returning id").query(Long.class).single();
+        long venue = jdbc.sql("insert into venue (name, time_zone) values ('Invariant Venue', 'UTC') returning id").query(Long.class).single();
         long event = jdbc.sql("insert into event (name) values ('Invariant Event') returning id").query(Long.class).single();
-        return jdbc.sql("insert into show (event_id, venue_id, starts_at) values (?, ?, ?) returning id")
-                .params(event, venue, Timestamp.from(now.plus(Duration.ofDays(1))))
+        return jdbc.sql("insert into show (event_id, venue_id, starts_at, ends_at) values (?, ?, ?, ?) returning id")
+                .params(event, venue, Timestamp.from(now.plus(Duration.ofDays(1))),
+                        Timestamp.from(now.plus(Duration.ofDays(1)).plus(Duration.ofHours(2))))
                 .query(Long.class).single();
     }
 
     private long insertShowSeat(String label) {
         long seat = jdbc.sql("""
-                        insert into seat (venue_id, label, category)
-                        select venue_id, ?, 'STANDARD' from show where id = ? returning id""")
-                .params(label, show).query(Long.class).single();
+                        insert into seat (venue_id, label, row_label, seat_number, category)
+                        select venue_id, ?, ?, ?, 'STANDARD' from show where id = ? returning id""")
+                .params(label, label.substring(0, 1), Integer.parseInt(label.substring(1)), show).query(Long.class).single();
         return jdbc.sql("insert into show_seat (show_id, seat_id, price) values (?, ?, 150000) returning id")
                 .params(show, seat).query(Long.class).single();
     }
