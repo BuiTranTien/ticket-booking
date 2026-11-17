@@ -207,8 +207,8 @@ class SqlInvariantsTest {
 
     private long insertHold(long customer, Instant deadline, long... showSeats) {
         long hold = jdbc.sql("""
-                        insert into hold (customer_id, show_id, status, deadline, created_at)
-                        values (?, ?, 'ACTIVE', ?, ?) returning id""")
+                        insert into hold (customer_id, show_id, status, deadline, created_at, request_id)
+                        values (?, ?, 'ACTIVE', ?, ?, gen_random_uuid()) returning id""")
                 .params(customer, show, Timestamp.from(deadline), Timestamp.from(now))
                 .query(Long.class).single();
         for (long showSeat : showSeats) {
