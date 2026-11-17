@@ -11,10 +11,10 @@ A customer account that owns its holds, Orders and tickets. Ownership remains wi
 An event that can be presented through multiple Shows.
 
 **Show**:
-A scheduled occurrence of an Event at a particular Venue.
+A scheduled occurrence of an Event at a particular Venue, occupying that Venue from its start time until its end time. Shows at the same Venue never overlap.
 
 **Venue**:
-The location hosting a Show, with a layout of physical Seats.
+The location hosting a Show, with a layout of physical Seats and a time zone. A Show's times are local to its Venue and are always shown in the Venue's time zone, whatever the viewer's own.
 
 **Seat**:
 A physical seat within a Venue, identified by a seat label and category. The same Seat can be used in multiple Shows.

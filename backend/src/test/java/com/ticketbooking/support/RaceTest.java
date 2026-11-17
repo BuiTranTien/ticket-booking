@@ -49,13 +49,7 @@ class RaceTest {
     void sql_invariants_are_checked_after_every_repetition() {
         assertThatThrownBy(() -> race.repeat(repetition -> {
                     repetition.run(contender -> contender);
-                    jdbc.sql("""
-                            insert into venue (name) values ('V');
-                            insert into seat (venue_id, label, category) select id, 'A1', 'STANDARD' from venue;
-                            insert into event (name) values ('E');
-                            insert into show (event_id, venue_id, starts_at) select e.id, v.id, '2030-02-01T19:00:00Z' from event e, venue v;
-                            insert into show_seat (show_id, seat_id, price, status)
-                            select s.id, st.id, 1, 'SOLD' from show s, seat st""").update();
+                    jdbc.sql("update show_seat set status = 'SOLD' where id = (select min(id) from show_seat)").update();
                 }))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining("Every Sold ShowSeat has exactly one Ticket");
