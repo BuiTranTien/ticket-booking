@@ -169,8 +169,8 @@ class CatalogueApiTest {
 
     private long insertHold(long customer, long show, String status, Instant deadline, String... labels) {
         long hold = jdbc.sql("""
-                        insert into hold (customer_id, show_id, status, deadline, created_at)
-                        values (?, ?, ?, ?, ?) returning id""")
+                        insert into hold (customer_id, show_id, status, deadline, created_at, request_id)
+                        values (?, ?, ?, ?, ?, gen_random_uuid()) returning id""")
                 .params(customer, show, status, Timestamp.from(deadline), Timestamp.from(clock.instant()))
                 .query(Long.class).single();
         for (String label : labels) {

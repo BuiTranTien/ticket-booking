@@ -1,0 +1,32 @@
+package com.ticketbooking.hold;
+
+import com.ticketbooking.catalogue.SeatCategory;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * A Hold as its owner sees it. Only the owner ever receives this: other Customers see the
+ * ShowSeats as unavailable on the seat map, without identity or countdown.
+ *
+ * <p>{@code status} is judged by the server Clock at {@code serverTime}: a Hold is {@code EXPIRED}
+ * from its deadline on, whether or not anything has touched it since. The browser counts down
+ * from {@code deadline - serverTime}, so a wrong clock on the Customer's device does not matter.
+ */
+record HoldView(long id, HoldStatus status, Instant deadline, Instant serverTime, ShowRef show,
+                List<HeldSeat> seats) {
+
+    enum HoldStatus {
+        ACTIVE,
+        CANCELLED,
+        EXPIRED
+    }
+
+    /** The Show a Hold is for, so a Customer looking at another Show can find their Hold. */
+    record ShowRef(long id, String eventName, String venueName, String venueTimeZone, Instant startsAt,
+                   Instant endsAt) {
+    }
+
+    /** One held ShowSeat with its seat label, category and price in whole dong. */
+    record HeldSeat(long id, String label, SeatCategory category, long price) {
+    }
+}

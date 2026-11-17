@@ -11,6 +11,7 @@
   --standard-bg: #e5f4ec;
   --selected: #2357d8;
   --unavailable: #c9c9d1;
+  --held: #7b3fc4;
 
   color-scheme: light dark;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -33,6 +34,7 @@
     --standard-bg: #16332a;
     --selected: #7c9cff;
     --unavailable: #45454f;
+    --held: #b48cf0;
   }
 }
 
@@ -280,6 +282,15 @@ a {
   font-weight: 700;
 }
 
+.seat.held,
+.seat.held:disabled {
+  background: var(--held);
+  border-color: var(--held);
+  color: var(--surface);
+  font-weight: 700;
+  cursor: default;
+}
+
 .seat.unavailable,
 .seat:disabled {
   background: var(--unavailable);
@@ -339,4 +350,37 @@ button.link {
   font: inherit;
   cursor: pointer;
   text-decoration: underline;
+}
+
+button.primary {
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--surface);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.countdown {
+  font-size: 1.05rem;
+}
+
+.countdown strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+}
+
+.hold-message,
+.other-hold {
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: var(--premium-bg);
 }

@@ -26,6 +26,8 @@ Browsing needs no account. Booking actions need one of the two seeded Customers,
 
 A Session lasts seven days from signing in and survives reloads; logging out ends it at once in that browser only.
 
+A signed-in Customer can hold up to six seats of one Show for five minutes, set by `ticket-booking.hold.duration` (an ISO-8601 duration such as `PT5M`). Reloading, another tab or another device shows the same Hold and countdown, and cancelling it releases the seats at once.
+
 ## Develop
 
 Backend (Java 21; tests start PostgreSQL through Testcontainers, so Docker must be running):

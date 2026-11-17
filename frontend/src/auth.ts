@@ -5,8 +5,8 @@ import { adoptSelection, clearSelection } from './selection'
  * The browser's sign-in session (ADR 0002). The refresh token is an HttpOnly cookie the server
  * scopes to /api/auth, so a reload resumes the session through a refresh and scripts never see
  * the refresh token. The session is refreshed shortly before each access token expires; if
- * refreshing fails, the Customer is asked to sign in again. Booking actions will send the access
- * token, which belongs in memory only, never in storage.
+ * refreshing fails, the Customer is asked to sign in again. Booking actions send the access token
+ * through {@link authorizedFetch}; it lives in memory only, never in storage.
  */
 
 export interface Customer {
@@ -34,6 +34,7 @@ const REFRESH_MARGIN_MS = 60_000
 const CHANGED_KEY = 'auth-changed'
 
 let state: AuthState = { status: 'restoring' }
+let accessToken: string | undefined
 let refreshTimer: number | undefined
 let refreshing: Promise<boolean> | undefined
 const listeners = new Set<() => void>()
@@ -59,6 +60,7 @@ export function currentEmail(auth: AuthState): string | null {
 
 function startSession(session: SessionResponse) {
   window.clearTimeout(refreshTimer)
+  accessToken = session.accessToken
   const delay = Date.parse(session.accessTokenExpiresAt) - Date.now() - REFRESH_MARGIN_MS
   refreshTimer = window.setTimeout(() => void refresh(), Math.max(delay, 0))
   // A selection made anonymously carries over; another account's selection never does.
@@ -70,6 +72,7 @@ function startSession(session: SessionResponse) {
 
 function endSession(next: AuthState) {
   window.clearTimeout(refreshTimer)
+  accessToken = undefined
   setState(next)
 }
 
@@ -96,6 +99,24 @@ function refresh(): Promise<boolean> {
     }
   })()
   return refreshing
+}
+
+/**
+ * A request to a booking action as the signed-in Customer. If the access token has just been
+ * rejected (expired, or the server restarted), it refreshes once and tries again; a 401 that
+ * remains means the session has ended, which refreshing has already reported.
+ */
+export async function authorizedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = () =>
+    fetch(path, {
+      ...init,
+      headers: { Accept: 'application/json', ...init.headers, Authorization: `Bearer ${accessToken ?? ''}` },
+    })
+  const response = await send()
+  if (response.status === 401 && (await refresh())) {
+    return send()
+  }
+  return response
 }
 
 /** Resumes the session after a page load, if the refresh cookie still names an active one. */

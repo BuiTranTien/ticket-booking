@@ -25,3 +25,9 @@ springdoc:
     path: /api/docs
   swagger-ui:
     path: /api/docs/ui
+
+ticket-booking:
+  hold:
+    # How long a Hold lasts from acquisition (ADR 0003), as an ISO-8601 duration. The agreed rule
+    # is five minutes; keep it unless deliberately shortening it to watch expiry in a demo.
+    duration: PT5M

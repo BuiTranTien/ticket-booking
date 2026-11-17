@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type Remote<T> =
   | { kind: 'loading' }
@@ -7,15 +7,19 @@ export type Remote<T> =
 
 /**
  * Loads server state with `load` whenever `key` changes, cancelling the previous request.
- * `reload` fetches again, so a screen can recover from a lost response.
+ * `reload` fetches again, so a screen can recover from a lost response; while it does, a value
+ * already loaded for the same key stays on screen, so the screen keeps its own state.
  */
 export function useRemote<T>(load: (signal: AbortSignal) => Promise<T>, key: unknown): [Remote<T>, () => void] {
   const [state, setState] = useState<Remote<T>>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const loadedKey = useRef<unknown>(undefined)
 
   useEffect(() => {
     const controller = new AbortController()
-    setState({ kind: 'loading' })
+    const sameKey = Object.is(loadedKey.current, key)
+    loadedKey.current = key
+    setState((previous) => (sameKey && previous.kind === 'loaded' ? previous : { kind: 'loading' }))
     load(controller.signal)
       .then((value) => setState({ kind: 'loaded', value }))
       .catch((error: unknown) => {
