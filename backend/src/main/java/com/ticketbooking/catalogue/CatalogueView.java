@@ -15,11 +15,16 @@ final class CatalogueView {
     record EventSummary(long id, String name, List<ShowSummary> shows) {
     }
 
-    record ShowSummary(long id, Instant startsAt, Instant endsAt, VenueRef venue, Prices prices) {
+    /** {@code salesOpen} is false from the Show's start time on, its Sales Cutoff, by the application Clock. */
+    record ShowSummary(long id, Instant startsAt, Instant endsAt, boolean salesOpen, VenueRef venue, Prices prices) {
     }
 
-    record ShowDetail(long id, EventRef event, VenueRef venue, Instant startsAt, Instant endsAt, Prices prices,
-                      List<ShowSeatView> seats) {
+    /**
+     * {@code salesOpen} is false from the Show's start time on, its Sales Cutoff: no seat can then be
+     * held, whatever its availability.
+     */
+    record ShowDetail(long id, EventRef event, VenueRef venue, Instant startsAt, Instant endsAt, boolean salesOpen,
+                      Prices prices, List<ShowSeatView> seats) {
     }
 
     record EventRef(long id, String name) {

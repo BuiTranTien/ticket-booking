@@ -176,6 +176,23 @@ a {
   font-weight: 600;
 }
 
+.show-action.closed {
+  color: var(--muted);
+}
+
+/* A Show past its Sales Cutoff: the notice and a dimmed seat map that cannot be selected. */
+.sales-closed {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.seat-map.closed {
+  opacity: 0.6;
+}
+
 .badge {
   font-size: 0.85rem;
   padding: 0.1rem 0.5rem;
