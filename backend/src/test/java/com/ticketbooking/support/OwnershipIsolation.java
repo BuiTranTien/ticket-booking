@@ -23,8 +23,12 @@ import java.util.TreeMap;
  */
 public final class OwnershipIsolation {
 
-    /** Headers that may differ between two otherwise identical responses. */
-    private static final Set<String> VARYING_HEADERS = Set.of("date");
+    /**
+     * Headers that may differ between two otherwise identical responses: the time, and the
+     * hop-by-hop connection headers, which describe the HTTP connection rather than the resource
+     * (Tomcat closes a keep-alive connection after a number of requests, whichever they are).
+     */
+    private static final Set<String> VARYING_HEADERS = Set.of("date", "connection", "keep-alive");
 
     private OwnershipIsolation() {
     }
