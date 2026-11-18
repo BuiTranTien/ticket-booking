@@ -34,6 +34,8 @@ Checking out turns the Hold into a Pending Order with the same seats and deadlin
 
 Paying an Order goes through a mock gateway (`/payments/{id}`) that asks only whether the payment succeeds or fails; no card details are involved. Success makes the Order Paid and its seats Sold for good, issues one Ticket per seat with a short Ticket reference, frees the Customer's reservation slot and lands on the Tickets just issued (`/orders/{id}/tickets`).
 
+A failed payment fails only that attempt: the Order stays Pending with its seats held until the same deadline, and the gateway offers to try again, as often as the Customer likes, or to cancel the Order. Cancelling a Pending Order rejects any payment still open for it, so a success confirmed afterwards does not pay it. A Paid Order cannot be cancelled.
+
 ## Develop
 
 Backend (Java 21; tests start PostgreSQL through Testcontainers, so Docker must be running):

@@ -13,8 +13,10 @@ import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.OwnershipIsolation;
 import com.ticketbooking.support.SqlInvariants;
 import com.ticketbooking.support.TestCustomers;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -239,6 +241,74 @@ class PaymentTest {
     }
 
     @Test
+    void k03_cancelling_a_pending_order_closes_its_open_attempt_as_rejected_so_a_later_success_is_rejected() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1", "A2");
+        long failed = startPayment(customer, order).body().get("id").asLong();
+        confirm(customer, failed, "FAILURE");
+        long open = startPayment(customer, order).body().get("id").asLong();
+        clock.advance(Duration.ofMinutes(1));
+
+        ApiResponse cancelled = customer.post("/api/orders/" + order + "/cancel", null);
+
+        assertThat(cancelled.status()).isEqualTo(200);
+        assertThat(cancelled.body().get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(storedAttempts(order)).as("a settled attempt never changes; the open one is closed")
+                .containsExactly("FAILED 500000", "REJECTED 500000");
+        assertThat(jdbc.sql("select settled_at from payment_attempt where id = ?").param(open)
+                .query(Timestamp.class).single().toInstant())
+                .isEqualTo(Instant.parse("2030-01-01T09:01:00Z"));
+        ApiResponse closed = customer.get("/api/payment-attempts/" + open);
+        assertThat(closed.body().get("status").asString()).isEqualTo("REJECTED");
+        assertThat(closed.body().get("order").get("status").asString()).isEqualTo("CANCELLED");
+
+        ApiResponse lateSuccess = confirm(customer, open, "SUCCESS");
+
+        assertThat(lateSuccess.status()).isEqualTo(409);
+        assertThat(lateSuccess.body().get("reason").asString()).isEqualTo("PAYMENT_REJECTED");
+        assertThat(lateSuccess.body().get("message").asString())
+                .isEqualTo("This Order was cancelled, so it can no longer be paid.");
+        assertThat(lateSuccess.body().get("order").get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(lateSuccess.body().get("attempt").get("status").asString()).isEqualTo("REJECTED");
+        assertThat(storedAttempts(order)).containsExactly("FAILED 500000", "REJECTED 500000");
+        assertThat(storedOrder(order)).isEqualTo("CANCELLED");
+        assertThat(soldSeats()).isEmpty();
+        assertThat(jdbc.sql("select count(*) from ticket").query(Long.class).single()).isZero();
+        assertThat(available("A1", "A2")).as("released at once").containsExactly(true, true);
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void k04_cancelling_a_paid_order_is_rejected_and_changes_nothing() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1", "A2");
+        long attempt = startPayment(customer, order).body().get("id").asLong();
+        assertThat(confirm(customer, attempt, "SUCCESS").status()).isEqualTo(200);
+        List<String> codes = jdbc.sql("select code from ticket where order_id = ? order by id").param(order).query(String.class).list();
+
+        ApiResponse rejected = customer.post("/api/orders/" + order + "/cancel", null);
+
+        assertThat(rejected.status()).isEqualTo(409);
+        assertThat(rejected.body().get("reason").asString()).isEqualTo("ORDER_PAID");
+        assertThat(rejected.body().get("message").asString())
+                .isEqualTo("This Order has already been paid, so it can no longer be cancelled.");
+        assertThat(rejected.body().get("order").get("id").asLong()).isEqualTo(order);
+        assertThat(rejected.body().get("order").get("status").asString()).isEqualTo("PAID");
+        assertThat(storedOrder(order)).isEqualTo("PAID");
+        assertThat(storedAttempts(order)).containsExactly("SUCCEEDED 500000");
+        assertThat(soldSeats()).containsExactly("A1", "A2");
+        assertThat(jdbc.sql("select code from ticket where order_id = ? order by id").param(order)
+                .query(String.class).list()).isEqualTo(codes);
+
+        clock.set(Instant.parse(DEADLINE).plus(Duration.ofDays(1)));
+        assertThat(customer.refresh().status()).isEqualTo(200);
+        assertThat(customer.post("/api/orders/" + order + "/cancel", null).status()).as("long after the deadline too")
+                .isEqualTo(409);
+        assertThat(storedOrder(order)).isEqualTo("PAID");
+        invariants.assertSatisfied();
+    }
+
+    @Test
     void confirming_success_again_returns_the_recorded_result_and_issues_no_second_ticket() {
         BrowserSession customer = customers.signIn(CUSTOMER_1);
         long order = order(customer, "A1", "A2");
@@ -282,6 +352,50 @@ class PaymentTest {
         assertThat(storedOrder(order)).isEqualTo("PENDING");
         assertThat(soldSeats()).isEmpty();
         assertThat(startPayment(customer, order).status()).as("a new attempt").isEqualTo(201);
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void r06_after_failures_the_order_stays_pending_with_its_countdown_and_a_retry_that_succeeds_pays_it() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1", "C3");
+        List<Long> failed = new ArrayList<>();
+        for (int minute = 1; minute <= 3; minute++) {
+            clock.advance(Duration.ofMinutes(1));
+            ApiResponse retry = startPayment(customer, order);
+            assertThat(retry.status()).as("retry %d is a new attempt", minute).isEqualTo(201);
+            long attempt = retry.body().get("id").asLong();
+            assertThat(failed).doesNotContain(attempt);
+            failed.add(attempt);
+
+            ApiResponse failure = confirm(customer, attempt, "FAILURE");
+
+            assertThat(failure.status()).isEqualTo(200);
+            assertThat(failure.body().get("status").asString()).isEqualTo("FAILED");
+            JsonNode pending = customer.get("/api/orders/" + order).body();
+            assertThat(pending.get("status").asString()).isEqualTo("PENDING");
+            assertThat(pending.get("deadline").asString()).as("a failure never extends the deadline").isEqualTo(DEADLINE);
+            assertThat(pending.get("serverTime").asString()).isEqualTo("2030-01-01T09:0" + minute + ":00Z");
+            assertThat(customer.get("/api/orders/current").body().get("id").asLong()).as("still the reservation")
+                    .isEqualTo(order);
+            assertThat(available("A1", "C3")).as("the seats stay held").containsExactly(false, false);
+        }
+
+        clock.set(Instant.parse(DEADLINE).minusMillis(1));
+        long last = startPayment(customer, order).body().get("id").asLong();
+        assertThat(confirm(customer, failed.getFirst(), "SUCCESS").status()).as("a failed attempt stays failed")
+                .isEqualTo(409);
+        ApiResponse paid = confirm(customer, last, "SUCCESS");
+
+        assertThat(paid.status()).isEqualTo(200);
+        assertThat(paid.body().get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(paid.body().get("order").get("status").asString()).isEqualTo("PAID");
+        assertThat(paid.body().get("tickets").valueStream().map(ticket -> ticket.get("seatLabel").asString()))
+                .containsExactly("A1", "C3");
+        assertThat(storedAttempts(order))
+                .containsExactly("FAILED 400000", "FAILED 400000", "FAILED 400000", "SUCCEEDED 400000");
+        assertThat(storedOrder(order)).isEqualTo("PAID");
+        assertThat(soldSeats()).containsExactly("A1", "C3");
         invariants.assertSatisfied();
     }
 

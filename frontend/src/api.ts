@@ -316,10 +316,28 @@ export async function fetchCurrentOrder(signal?: AbortSignal): Promise<Order | n
   return response.ok ? withClockOffset(await response.json()) : failure(response)
 }
 
-/** Cancels a Pending Order, releasing its seats; an Order that has already ended comes back unchanged. */
-export async function cancelOrder(orderId: number): Promise<Order> {
+export type OrderCancellation =
+  /** The Order is cancelled, or had already expired or been cancelled and comes back unchanged. */
+  | { kind: 'cancelled'; order: Order }
+  /** The Order is Paid, which is final, so it was not cancelled. */
+  | { kind: 'paid'; message: string; order: Order }
+
+/**
+ * Cancels a Pending Order, releasing its seats; a payment still open for it is rejected. Safe to
+ * repeat: an Expired or Cancelled Order comes back unchanged.
+ */
+export async function cancelOrder(orderId: number): Promise<OrderCancellation> {
   const response = await authorizedFetch(`/api/orders/${orderId}/cancel`, { method: 'POST' })
-  return response.ok ? withClockOffset(await response.json()) : failure(response)
+  if (response.ok) {
+    return { kind: 'cancelled', order: withClockOffset(await response.json()) }
+  }
+  if (response.status === 409) {
+    const body = await response.json()
+    if (body.reason === 'ORDER_PAID') {
+      return { kind: 'paid', message: body.message, order: withClockOffset(body.order) }
+    }
+  }
+  return failure(response)
 }
 
 // --- Payment Attempts and Tickets (ADR 0005): private to the signed-in Customer -------------
