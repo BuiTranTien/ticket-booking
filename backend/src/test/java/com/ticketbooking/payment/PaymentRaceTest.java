@@ -8,6 +8,7 @@ import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.Race;
 import com.ticketbooking.support.Race.Outcomes;
+import com.ticketbooking.support.Responses;
 import com.ticketbooking.support.TestCustomers;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,8 +23,9 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Payment under concurrency (ADR 0005). A confirmation reads the Clock only once it holds the
- * Order's row lock and its ShowSeat locks, so it is serialised with a cancellation (case R-07) and
- * with whatever happens at the deadline (case E-05): the first to lock wins.
+ * Order's row lock and its ShowSeat locks, so it is serialised with repeats of itself (case R-02),
+ * with a cancellation (case R-07) and with whatever happens at the deadline (case E-05): the first
+ * to lock wins.
  * {@value Race#THREADS} requests are released together, {@value Race#REPETITIONS} times on fresh
  * data, with the shared SQL invariants checked after each repetition. Only outcomes are asserted,
  * never who won.
@@ -45,6 +47,35 @@ class PaymentRaceTest {
 
     /** Every Hold acquired at the default instant of the test Clock ends five minutes later. */
     private static final Instant DEADLINE = MutableClock.DEFAULT_INSTANT.plus(Duration.ofMinutes(5));
+
+    @Test
+    void r02_ten_confirmations_of_the_same_attempt_at_once_issue_exactly_one_ticket_per_show_seat() {
+        race.repeat(repetition -> {
+            BrowserSession customer = newCustomer();
+            long order = order(customer, "A1", "A2", "C3");
+            long attempt = customer.post("/api/orders/" + order + "/payment-attempts", null).body().get("id").asLong();
+
+            Outcomes<ApiResponse> outcomes = repetition.run(i ->
+                    customer.post("/api/payment-attempts/" + attempt + "/confirm", Map.of("outcome", "SUCCESS")));
+
+            assertThat(outcomes.failures()).isEmpty();
+            ApiResponse first = outcomes.successes().getFirst();
+            assertThat(first.status()).as("no confirmation trips the unique constraint").isEqualTo(200);
+            assertThat(first.body().get("status").asString()).isEqualTo("SUCCEEDED");
+            assertThat(first.body().get("tickets").size()).isEqualTo(3);
+            for (ApiResponse confirmation : outcomes.successes()) {
+                Responses.assertIndistinguishable(confirmation, first, "every confirmation");
+            }
+            assertThat(jdbc.sql("select status from payment_attempt where order_id = ?").param(order)
+                    .query(String.class).list()).containsExactly("SUCCEEDED");
+            assertThat(jdbc.sql("select show_seat_id from ticket where order_id = ? order by show_seat_id").param(order)
+                    .query(Long.class).list())
+                    .as("exactly one Ticket per ShowSeat")
+                    .containsExactlyElementsOf(List.of("A1", "A2", "C3").stream().map(this::showSeatId).sorted().toList());
+            assertThat(jdbc.sql("select status from customer_order where id = ?").param(order)
+                    .query(String.class).single()).isEqualTo("PAID");
+        });
+    }
 
     @Test
     void r07_a_cancellation_racing_a_success_confirmation_has_exactly_one_winner() {

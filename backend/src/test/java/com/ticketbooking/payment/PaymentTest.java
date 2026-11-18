@@ -11,6 +11,7 @@ import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.OwnershipIsolation;
+import com.ticketbooking.support.Responses;
 import com.ticketbooking.support.SqlInvariants;
 import com.ticketbooking.support.TestCustomers;
 import java.sql.Timestamp;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Paying a Pending Order over HTTP (ADR 0005): a Payment Attempt for the Order's full locked
@@ -434,29 +436,143 @@ class PaymentTest {
     }
 
     @Test
-    void confirming_success_again_returns_the_recorded_result_and_issues_no_second_ticket() {
+    void r01_confirming_the_recorded_outcome_again_returns_the_first_response_and_issues_no_second_ticket() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1", "A2");
+        long failedAttempt = startPayment(customer, order).body().get("id").asLong();
+        ApiResponse firstFailure = confirm(customer, failedAttempt, "FAILURE");
+        assertThat(firstFailure.status()).isEqualTo(200);
+        clock.advance(Duration.ofMinutes(1));
+
+        assertSameResponseAsFirst(confirm(customer, failedAttempt, "FAILURE"), firstFailure, "repeated failure");
+
+        assertThat(storedAttempts(order)).containsExactly("FAILED 500000");
+        assertThat(storedOrder(order)).isEqualTo("PENDING");
+
+        long paidAttempt = startPayment(customer, order).body().get("id").asLong();
+        ApiResponse firstSuccess = confirm(customer, paidAttempt, "SUCCESS");
+        assertThat(firstSuccess.status()).isEqualTo(200);
+        assertThat(firstSuccess.body().get("tickets").size()).isEqualTo(2);
+        List<String> issued = storedTickets(order);
+        clock.advance(Duration.ofMinutes(1));
+
+        assertSameResponseAsFirst(confirm(customer, paidAttempt, "SUCCESS"), firstSuccess, "repeated success");
+        clock.advance(Duration.ofMinutes(1));
+        assertSameResponseAsFirst(confirm(customer, paidAttempt, "SUCCESS"), firstSuccess, "repeated again");
+
+        assertThat(storedTickets(order)).as("exactly one Ticket per ShowSeat, never reissued").isEqualTo(issued)
+                .hasSize(2);
+        assertThat(storedAttempts(order)).containsExactly("FAILED 500000", "SUCCEEDED 500000");
+        assertThat(storedOrder(order)).isEqualTo("PAID");
+        assertThat(soldSeats()).containsExactly("A1", "A2");
+        assertThat(startPayment(customer, order).status()).as("a Paid Order is not paid again").isEqualTo(409);
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void r03_the_other_outcome_for_a_recorded_attempt_is_a_conflict_that_returns_the_recorded_result_and_changes_nothing() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1", "A2");
+        long failedAttempt = startPayment(customer, order).body().get("id").asLong();
+        JsonNode failed = confirm(customer, failedAttempt, "FAILURE").body();
+        List<String> beforeSuccess = bookingState();
+
+        JsonNode successAfterFailure = assertOutcomeConflict(confirm(customer, failedAttempt, "SUCCESS"), "FAILED");
+
+        assertThat(successAfterFailure.get("message").asString())
+                .isEqualTo("This payment has already been recorded as failed. Start a new payment to try again.");
+        assertThat(successAfterFailure.get("attempt")).as("the recorded result").isEqualTo(failed);
+        assertThat(successAfterFailure.get("order")).isEqualTo(failed.get("order"));
+        assertThat(bookingState()).as("nothing changed").isEqualTo(beforeSuccess);
+        assertThat(storedOrder(order)).isEqualTo("PENDING");
+        assertThat(soldSeats()).isEmpty();
+
+        long paidAttempt = startPayment(customer, order).body().get("id").asLong();
+        JsonNode paid = confirm(customer, paidAttempt, "SUCCESS").body();
+        List<String> beforeFailure = bookingState();
+
+        JsonNode failureAfterSuccess = assertOutcomeConflict(confirm(customer, paidAttempt, "FAILURE"), "SUCCEEDED");
+
+        assertThat(failureAfterSuccess.get("message").asString())
+                .isEqualTo("This payment has already been recorded as succeeded.");
+        assertThat(failureAfterSuccess.get("attempt")).as("the recorded result, with its Tickets").isEqualTo(paid);
+        assertThat(failureAfterSuccess.get("order").get("status").asString()).isEqualTo("PAID");
+        assertThat(bookingState()).as("nothing changed").isEqualTo(beforeFailure);
+        assertThat(storedAttempts(order)).containsExactly("FAILED 500000", "SUCCEEDED 500000");
+        assertThat(soldSeats()).containsExactly("A1", "A2");
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void r04_a_repeat_after_the_deadline_for_an_attempt_that_succeeded_still_reports_paid() {
         BrowserSession customer = customers.signIn(CUSTOMER_1);
         long order = order(customer, "A1", "A2");
         long attempt = startPayment(customer, order).body().get("id").asLong();
-        JsonNode first = confirm(customer, attempt, "SUCCESS").body();
+        clock.set(Instant.parse(DEADLINE).minusMillis(1));
+        ApiResponse paid = confirm(customer, attempt, "SUCCESS");
+        assertThat(paid.body().get("status").asString()).isEqualTo("SUCCEEDED");
+        List<String> paidState = bookingState();
 
-        ApiResponse again = confirm(customer, attempt, "SUCCESS");
+        for (Instant late : List.of(Instant.parse(DEADLINE), Instant.parse(DEADLINE).plus(Duration.ofDays(1)))) {
+            clock.set(late);
+            assertThat(customer.refresh().status()).isEqualTo(200);
 
-        assertThat(again.status()).isEqualTo(200);
-        assertThat(again.body().get("status").asString()).isEqualTo("SUCCEEDED");
-        assertThat(again.body().get("tickets")).isEqualTo(first.get("tickets"));
-        assertThat(jdbc.sql("select count(*) from ticket").query(Long.class).single()).isEqualTo(2);
+            ApiResponse repeat = confirm(customer, attempt, "SUCCESS");
 
-        ApiResponse conflicting = confirm(customer, attempt, "FAILURE");
+            assertThat(repeat.body().get("order").get("status").asString()).as("the deadline is not re-checked at %s", late)
+                    .isEqualTo("PAID");
+            assertSameResponseAsFirst(repeat, paid, "repeat at " + late);
 
-        assertThat(conflicting.status()).isEqualTo(409);
-        assertThat(conflicting.body().get("reason").asString()).isEqualTo("OUTCOME_CONFLICT");
-        assertThat(conflicting.body().get("message").asString())
-                .isEqualTo("This payment has already been recorded as succeeded.");
-        assertThat(conflicting.body().get("attempt").get("status").asString()).isEqualTo("SUCCEEDED");
-        assertThat(conflicting.body().get("order").get("status").asString()).isEqualTo("PAID");
-        assertThat(storedAttempts(order)).containsExactly("SUCCEEDED 500000");
-        assertThat(startPayment(customer, order).status()).as("a Paid Order is not paid again").isEqualTo(409);
+            JsonNode otherOutcome = assertOutcomeConflict(confirm(customer, attempt, "FAILURE"), "SUCCEEDED");
+
+            assertThat(otherOutcome.get("order").get("status").asString()).as("the recorded result, not a late rejection")
+                    .isEqualTo("PAID");
+            assertThat(bookingState()).as("still Paid, nothing changed").isEqualTo(paidState);
+            invariants.assertSatisfied();
+        }
+    }
+
+    @Test
+    void r05_a_fault_while_issuing_tickets_commits_nothing_of_the_successful_confirmation() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        JsonNode hold = hold(customer, "A1", "A2", "C3");
+        long order = checkout(customer, hold);
+        long attempt = startPayment(customer, order).body().get("id").asLong();
+        JsonNode heldBefore = customer.get("/api/holds/" + hold.get("id").asLong()).body();
+        List<String> beforeFault = bookingState();
+
+        // The fault strikes between the Order's first and second Ticket, so part of the success
+        // has already been written in the transaction when it fails.
+        failTicketIssuanceAfterTheFirstTicket();
+        ApiResponse faulted;
+        try {
+            faulted = confirm(customer, attempt, "SUCCESS");
+        } finally {
+            jdbc.sql("drop function inject_ticket_fault() cascade").update();
+        }
+
+        assertThat(faulted.status()).isEqualTo(500);
+        assertThat(bookingState()).as("nothing was committed").isEqualTo(beforeFault);
+        assertThat(storedOrder(order)).isEqualTo("PENDING");
+        assertThat(soldSeats()).isEmpty();
+        assertThat(storedTickets(order)).isEmpty();
+        assertThat(storedAttempts(order)).containsExactly("OPEN 650000");
+        assertThat(customer.get("/api/holds/" + hold.get("id").asLong()).body()).as("the Hold is intact")
+                .isEqualTo(heldBefore);
+        JsonNode open = customer.get("/api/payment-attempts/" + attempt).body();
+        assertThat(open.get("status").asString()).isEqualTo("OPEN");
+        assertThat(open.get("order").get("status").asString()).isEqualTo("PENDING");
+        assertThat(available("A1", "A2", "C3")).as("still reserved by the Order").containsExactly(false, false, false);
+        invariants.assertSatisfied();
+
+        ApiResponse retried = confirm(customer, attempt, "SUCCESS");
+
+        assertThat(retried.status()).as("the attempt is still open, so the gateway can confirm it again").isEqualTo(200);
+        assertThat(retried.body().get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(retried.body().get("tickets").valueStream().map(ticket -> ticket.get("seatLabel").asString()))
+                .containsExactly("A1", "A2", "C3");
+        assertThat(storedOrder(order)).isEqualTo("PAID");
+        assertThat(soldSeats()).containsExactly("A1", "A2", "C3");
         invariants.assertSatisfied();
     }
 
@@ -614,6 +730,78 @@ class PaymentTest {
     private List<String> storedAttempts(long order) {
         return jdbc.sql("select status, amount from payment_attempt where order_id = ? order by id").param(order)
                 .query((rs, row) -> rs.getString("status") + " " + rs.getLong("amount")).list();
+    }
+
+    /**
+     * {@code repeat} is the response {@code first} was, apart from the Order's {@code serverTime}:
+     * like the {@code Date} header, that is the server's time when the response was made, so it is
+     * asserted to be the Clock's time now and is otherwise not compared.
+     */
+    private void assertSameResponseAsFirst(ApiResponse repeat, ApiResponse first, String description) {
+        assertThat(repeat.body().get("order").get("serverTime").asString()).as(description + " serverTime")
+                .isEqualTo(clock.instant().toString());
+        ObjectNode asAtFirst = (ObjectNode) repeat.body().deepCopy();
+        ((ObjectNode) asAtFirst.get("order")).set("serverTime", first.body().get("order").get("serverTime"));
+        Responses.assertIndistinguishable(new ApiResponse(repeat.status(), asAtFirst, repeat.headers()), first,
+                description);
+    }
+
+    /** The conflict for an attempt already recorded as {@code recorded}, which it carries; returns its body. */
+    private static JsonNode assertOutcomeConflict(ApiResponse response, String recorded) {
+        assertThat(response.status()).isEqualTo(409);
+        assertThat(response.body().get("reason").asString()).isEqualTo("OUTCOME_CONFLICT");
+        assertThat(response.body().get("attempt").get("status").asString()).isEqualTo(recorded);
+        return response.body();
+    }
+
+    /**
+     * Injects a fault into the middle of Ticket issuance: inserting a Ticket for an Order that
+     * already has one raises an error. Drop the function {@code inject_ticket_fault()} with
+     * {@code cascade} afterwards, which drops its trigger too; the next fresh database drops both
+     * anyway.
+     */
+    private void failTicketIssuanceAfterTheFirstTicket() {
+        jdbc.sql("""
+                        create or replace function inject_ticket_fault() returns trigger language plpgsql as $$
+                        begin
+                            if exists (select 1 from ticket where order_id = new.order_id) then
+                                raise exception 'Injected fault while issuing Tickets';
+                            end if;
+                            return new;
+                        end $$""")
+                .update();
+        jdbc.sql("""
+                        create trigger inject_ticket_fault before insert on ticket
+                        for each row execute function inject_ticket_fault()""")
+                .update();
+    }
+
+    /**
+     * Every stored row a confirmation could change (Holds and their ShowSeats, Orders, ShowSeat
+     * states, Payment Attempts and Tickets), one line per row, so two snapshots are equal exactly
+     * when nothing was changed in between.
+     */
+    private List<String> bookingState() {
+        return jdbc.sql("""
+                        select 'hold ' || row(h.id, h.customer_id, h.status, h.deadline, h.revision)::text from hold h
+                        union all select 'hold seat ' || row(hs.*)::text from hold_show_seat hs
+                        union all select 'order ' || row(o.*)::text from customer_order o
+                        union all select 'order seat ' || row(os.*)::text from order_show_seat os
+                        union all select 'show seat ' || row(ss.id, ss.status)::text from show_seat ss
+                        where ss.status <> 'AVAILABLE'
+                        union all select 'attempt ' || row(pa.*)::text from payment_attempt pa
+                        union all select 'ticket ' || row(t.*)::text from ticket t
+                        order by 1""")
+                .query(String.class).list();
+    }
+
+    /** The Order's Tickets as "show seat, code, reference, issued at", in id order. */
+    private List<String> storedTickets(long order) {
+        return jdbc.sql("select show_seat_id, code, reference, issued_at from ticket where order_id = ? order by id")
+                .param(order)
+                .query((rs, row) -> rs.getLong("show_seat_id") + " " + rs.getString("code") + " "
+                        + rs.getString("reference") + " " + rs.getTimestamp("issued_at").toInstant())
+                .list();
     }
 
     private String storedOrder(long order) {

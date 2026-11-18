@@ -3,10 +3,6 @@ package com.ticketbooking.support;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient.ApiResponse;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * Case A-02 for any Customer-owned resource (Hold, Order, Payment Attempt, Ticket): a request for
@@ -22,13 +18,6 @@ import java.util.TreeMap;
  * Then assert, through the API and SQL, that the other Customer's request changed nothing.
  */
 public final class OwnershipIsolation {
-
-    /**
-     * Headers that may differ between two otherwise identical responses: the time, and the
-     * hop-by-hop connection headers, which describe the HTTP connection rather than the resource
-     * (Tomcat closes a keep-alive connection after a number of requests, whichever they are).
-     */
-    private static final Set<String> VARYING_HEADERS = Set.of("date", "connection", "keep-alive");
 
     private OwnershipIsolation() {
     }
@@ -53,27 +42,11 @@ public final class OwnershipIsolation {
 
         assertThat(othersResource.status()).as("another Customer's resource").isEqualTo(404);
         assertThat(nonexistent.status()).as("a nonexistent resource").isEqualTo(404);
-        assertIdentical(othersResource, nonexistent);
-        assertIdentical(ownersNonexistent, nonexistent);
+        Responses.assertIndistinguishable(othersResource, nonexistent, "Not Found");
+        Responses.assertIndistinguishable(ownersNonexistent, nonexistent, "Not Found");
 
         ApiResponse own = request.send(owner, ownedId);
         assertThat(own.status()).as("the owner reaches the resource").isBetween(200, 299);
         return own;
-    }
-
-    private static void assertIdentical(ApiResponse actual, ApiResponse expected) {
-        assertThat(actual.status()).isEqualTo(expected.status());
-        assertThat(actual.body()).as("Not Found body").isEqualTo(expected.body());
-        assertThat(comparableHeaders(actual)).as("Not Found headers").isEqualTo(comparableHeaders(expected));
-    }
-
-    private static Map<String, List<String>> comparableHeaders(ApiResponse response) {
-        Map<String, List<String>> headers = new TreeMap<>();
-        response.headers().map().forEach((name, values) -> {
-            if (!VARYING_HEADERS.contains(name.toLowerCase())) {
-                headers.put(name.toLowerCase(), values);
-            }
-        });
-        return headers;
     }
 }
