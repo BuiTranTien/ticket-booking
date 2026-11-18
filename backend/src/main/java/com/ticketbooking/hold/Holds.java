@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * those locks are held.
  */
 @Component
-class Holds {
+public class Holds {
 
     static final int MAX_SEATS = 6;
 
@@ -75,6 +75,10 @@ class Holds {
 
         /** The Customer already has this active Hold; it was left exactly as it was. */
         record HoldExists(HoldView hold) implements Acquisition {
+        }
+
+        /** The Customer's reservation is the Pending Order {@code orderId}, checked out from their Hold. */
+        record OrderPending(long orderId) implements Acquisition {
         }
 
         /** The selection is for a Show that has started, past its Sales Cutoff; nothing changed. */
@@ -125,6 +129,10 @@ class Holds {
             if (active.isPresent()) {
                 return new Acquisition.HoldExists(view(customer, active.get(), now).orElseThrow());
             }
+            Optional<Long> pendingOrder = pendingOrder(customer, now);
+            if (pendingOrder.isPresent()) {
+                return new Acquisition.OrderPending(pendingOrder.get());
+            }
             List<SeatRef> unavailable = unavailable(seats, now, null);
             if (!unavailable.isEmpty()) {
                 return new Acquisition.SeatsUnavailable(unavailable);
@@ -156,7 +164,7 @@ class Holds {
         record Stale(HoldView hold) implements Replacement {
         }
 
-        /** {@code hold} is cancelled or expired and can no longer change. */
+        /** {@code hold} is cancelled, expired or checked out and can no longer change. */
         record NotActive(HoldView hold) implements Replacement {
         }
 
@@ -229,7 +237,7 @@ class Holds {
     }
 
     /** The Customer's own Hold in its current state; empty for another Customer's Hold or an unknown id. */
-    Optional<HoldView> find(long customer, long hold) {
+    public Optional<HoldView> find(long customer, long hold) {
         return view(customer, hold, now());
     }
 
@@ -237,8 +245,9 @@ class Holds {
     sealed interface Cancellation {
 
         /**
-         * {@code hold} is cancelled, or was already cancelled or expired and is returned unchanged,
-         * so a repeated cancellation is harmless.
+         * {@code hold} is cancelled, or was already cancelled, expired or checked out and is
+         * returned unchanged, so a repeated cancellation is harmless. A checked-out Hold's
+         * reservation belongs to its Order, which is cancelled on its own.
          */
         record Cancelled(HoldView hold) implements Cancellation {
         }
@@ -254,7 +263,7 @@ class Holds {
 
     /**
      * Cancels the Customer's Hold made at {@code revision}, releasing its ShowSeats at once. A Hold
-     * that is already cancelled or expired is returned unchanged whatever the revision.
+     * that is already cancelled, expired or checked out is returned unchanged whatever the revision.
      */
     Cancellation cancel(long customer, long hold, int revision) {
         return transaction.execute(status -> {
@@ -348,6 +357,17 @@ class Holds {
     }
 
     /**
+     * The Customer's Pending Order before its deadline at {@code now}, if any. It occupies the
+     * Customer's one reservation slot just as the Hold it was checked out from did.
+     */
+    private Optional<Long> pendingOrder(long customer, Instant now) {
+        return jdbc.sql("select id from customer_order where customer_id = ? and status = 'PENDING' and deadline > ?")
+                .params(customer, Timestamp.from(now))
+                .query(Long.class)
+                .optional();
+    }
+
+    /**
      * The ShowSeats among {@code ids} that are Sold or reserved at {@code now} by an active Hold
      * (not cancelled, before its deadline, not checked out) or a Pending Order before its deadline.
      * The Hold {@code ignoredHold}, when not null, does not count: its seats are being replaced.
@@ -383,8 +403,9 @@ class Holds {
     private Optional<HoldView> view(long customer, long hold, Instant now) {
         return jdbc.sql("""
                         select h.id, h.revision, h.status, h.deadline, s.id as show_id, e.name as event_name,
-                               v.name as venue_name, v.time_zone, s.starts_at, s.ends_at
+                               v.name as venue_name, v.time_zone, s.starts_at, s.ends_at, o.id as order_id
                         from hold h
+                        left join customer_order o on o.hold_id = h.id
                         join show s on s.id = h.show_id
                         join event e on e.id = s.event_id
                         join venue v on v.id = s.venue_id
@@ -392,11 +413,13 @@ class Holds {
                 .params(hold, customer)
                 .query((rs, row) -> {
                     Instant deadline = rs.getTimestamp("deadline").toInstant();
-                    return new HoldView(rs.getLong("id"), rs.getInt("revision"), status(rs.getString("status"), deadline, now), deadline, now,
+                    Long order = rs.getObject("order_id", Long.class);
+                    HoldStatus status = order != null ? HoldStatus.CHECKED_OUT : status(rs.getString("status"), deadline, now);
+                    return new HoldView(rs.getLong("id"), rs.getInt("revision"), status, deadline, now,
                             new ShowRef(rs.getLong("show_id"), rs.getString("event_name"), rs.getString("venue_name"),
                                     rs.getString("time_zone"), rs.getTimestamp("starts_at").toInstant(),
                                     rs.getTimestamp("ends_at").toInstant()),
-                            seats(hold));
+                            seats(hold), order);
                 })
                 .optional();
     }

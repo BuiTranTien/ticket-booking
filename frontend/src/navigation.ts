@@ -7,6 +7,7 @@ import { useEffect, useState, type MouseEvent } from 'react'
 export type Route =
   | { screen: 'catalogue' }
   | { screen: 'show'; showId: number }
+  | { screen: 'order'; orderId: number }
   | { screen: 'signIn' }
   | { screen: 'notFound' }
 
@@ -21,11 +22,19 @@ export function parseRoute(path: string): Route {
   if (show) {
     return { screen: 'show', showId: Number(show[1]) }
   }
+  const order = /^\/orders\/(\d+)\/?$/.exec(path)
+  if (order) {
+    return { screen: 'order', orderId: Number(order[1]) }
+  }
   return { screen: 'notFound' }
 }
 
 export function showPath(showId: number): string {
   return `/shows/${showId}`
+}
+
+export function orderPath(orderId: number): string {
+  return `/orders/${orderId}`
 }
 
 /** The sign-in screen, returning to `next` (an in-app path) afterwards. */

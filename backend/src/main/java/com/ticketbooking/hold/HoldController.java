@@ -1,6 +1,5 @@
 package com.ticketbooking.hold;
 
-import com.ticketbooking.hold.HoldView.HoldStatus;
 import com.ticketbooking.hold.Holds.Acquisition;
 import com.ticketbooking.hold.Holds.Cancellation;
 import com.ticketbooking.hold.Holds.Replacement;
@@ -55,6 +54,10 @@ class HoldController {
             case Acquisition.SeatsUnavailable(List<SeatRef> seats) -> conflict(seatsUnavailable(seats));
             case Acquisition.HoldExists(HoldView hold) -> conflict(holdConflict(
                     "You already have a Hold. Cancel it before holding other seats.", "HOLD_EXISTS", hold));
+            case Acquisition.OrderPending(long orderId) -> conflict(new OrderPendingError(HttpStatus.CONFLICT.value(),
+                    HttpStatus.CONFLICT.getReasonPhrase(),
+                    "You already have a Pending Order. Pay for it or cancel it before holding other seats.",
+                    "ORDER_PENDING", orderId));
             case Acquisition.SalesClosed() -> conflict(salesClosed());
             case Acquisition.Invalid(String message) -> ApiError.response(HttpStatus.BAD_REQUEST, message);
         };
@@ -92,11 +95,11 @@ class HoldController {
             case Replacement.Replaced(HoldView hold) -> ResponseEntity.ok(hold);
             case Replacement.SeatsUnavailable(List<SeatRef> seats) -> conflict(seatsUnavailable(seats));
             case Replacement.Stale(HoldView hold) -> conflict(stale(hold));
-            case Replacement.NotActive(HoldView hold) -> conflict(holdConflict(
-                    hold.status() == HoldStatus.EXPIRED
-                            ? "Your Hold has expired. Hold seats again to continue."
-                            : "Your Hold was cancelled. Hold seats again to continue.",
-                    "HOLD_NOT_ACTIVE", hold));
+            case Replacement.NotActive(HoldView hold) -> conflict(holdConflict(switch (hold.status()) {
+                case EXPIRED -> "Your Hold has expired. Hold seats again to continue.";
+                case CHECKED_OUT -> "Your Hold has been checked out. Continue with your Order.";
+                default -> "Your Hold was cancelled. Hold seats again to continue.";
+            }, "HOLD_NOT_ACTIVE", hold));
             case Replacement.SalesClosed() -> conflict(salesClosed());
             case Replacement.Invalid(String message) -> ApiError.response(HttpStatus.BAD_REQUEST, message);
             case Replacement.NotFound() -> throw new NotFound();
@@ -106,9 +109,17 @@ class HoldController {
     /**
      * Nothing changed because of the Customer's Hold, which is returned in its current state for
      * the browser to show: {@code HOLD_EXISTS} (cancel or replace it first), {@code STALE_HOLD}
-     * (changed since the revision the request named) or {@code HOLD_NOT_ACTIVE} (cancelled or expired).
+     * (changed since the revision the request named) or {@code HOLD_NOT_ACTIVE} (cancelled, expired
+     * or checked out).
      */
     record HoldConflictError(int status, String error, String message, String reason, HoldView hold) {
+    }
+
+    /**
+     * Nothing was reserved because the Customer's one reservation is the Pending Order {@code orderId}
+     * ({@code ORDER_PENDING}): pay for it or cancel it first.
+     */
+    record OrderPendingError(int status, String error, String message, String reason, long orderId) {
     }
 
     private static HoldConflictError holdConflict(String message, String reason, HoldView hold) {

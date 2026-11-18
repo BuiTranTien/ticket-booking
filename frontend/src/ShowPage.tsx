@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   acquireHold,
   cancelHold,
+  checkoutHold,
   fetchHold,
   fetchShow,
   NotFoundError,
@@ -9,13 +10,16 @@ import {
   type HeldSeat,
   type Hold,
   type HoldStatus,
+  type Order,
   type ShowDetail,
   type ShowSeatView,
 } from './api'
 import { currentEmail, useAuth } from './auth'
+import { Countdown, SeatList, Total } from './BookingSummary'
 import { categoryName, formatShowTime, formatVnd } from './format'
-import { announceHoldChange, formatRemaining, useCurrentHold, useRemaining } from './holds'
-import { onLinkClick, showPath, signInPath } from './navigation'
+import { announceReservationChange, useCurrentHold } from './holds'
+import { navigate, onLinkClick, orderPath, showPath, signInPath } from './navigation'
+import { useCurrentOrder } from './orders'
 import { useSeatSelection } from './selection'
 import { errorMessage, useRemote } from './useRemote'
 
@@ -48,10 +52,10 @@ export function ShowPage({ showId }: { showId: number }) {
   )
 }
 
-/** An outcome the Customer must read; `retry` offers to send the same acquisition again. */
+/** An outcome the Customer must read; `retry` offers to send the same request again. */
 interface Message {
   text: string
-  retry?: boolean
+  retry?: () => void
 }
 
 /** One acquisition request: retrying it after a lost response sends the same request id. */
@@ -75,12 +79,15 @@ function changeOf(hold: Hold): Change {
  * The seat map with a selection kept only in this browser: selecting a seat reserves nothing until
  * the server confirms a Hold. Only available ShowSeats can be selected. The selection survives
  * signing in. A signed-in Customer's Hold, on this Show or another, is shown with its countdown.
- * The Hold's seats can be changed, or the Hold moved to this Show, without changing its deadline.
+ * The Hold's seats can be changed, or the Hold moved to this Show, without changing its deadline,
+ * and the Hold can be checked out into a Pending Order. While the Customer has a Pending Order,
+ * that Order is their one reservation and no seats can be held.
  */
 function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () => void }) {
   const auth = useAuth()
   const signedIn = auth.status === 'signedIn'
   const current = useCurrentHold(signedIn, onRefresh)
+  const currentOrder = useCurrentOrder(signedIn)
   const [selected, setSelected] = useSeatSelection(show.id, currentEmail(auth))
   const [notice, setNotice] = useState<string>()
   const [message, setMessage] = useState<Message>()
@@ -90,14 +97,16 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
   const signIn = signInPath(showPath(show.id))
 
   const hold = current.state.kind === 'loaded' ? current.state.value : null
+  const pendingOrder = currentOrder.state.kind === 'loaded' ? currentOrder.state.value : null
   const holdHere = hold !== null && hold.show.id === show.id ? hold : null
   const heldIds = new Set(holdHere?.seats.map((seat) => seat.id) ?? [])
   // Once the Hold has ended or moved, or the Show has started, there is nothing left to change.
   const changing = show.salesOpen && change && holdHere?.id === change.holdId ? change : undefined
   // While changing seats, the Hold's own seats can be kept or dropped like available ones. Once the
-  // Show has started (its Sales Cutoff), no seat can be selected at all.
+  // Show has started (its Sales Cutoff), or while a Pending Order is the Customer's reservation, no
+  // seat can be selected at all.
   const selectable = (seat: ShowSeatView) =>
-    show.salesOpen && (seat.available || (changing !== undefined && heldIds.has(seat.id)))
+    show.salesOpen && pendingOrder === null && (seat.available || (changing !== undefined && heldIds.has(seat.id)))
 
   // Seats that became unavailable after a refresh drop out of the selection.
   const selection = show.seats.filter((seat) => selectable(seat) && selected.has(seat.id))
@@ -138,7 +147,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
   function holdChanged(next: Hold | null, text?: string) {
     current.set(next)
     setMessage(text ? { text } : undefined)
-    announceHoldChange()
+    announceReservationChange()
     onRefresh()
   }
 
@@ -182,6 +191,11 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
           current.set(result.hold)
           setMessage({ text: result.message })
           break
+        case 'orderPending':
+          // Checked out in another tab or device: that Order is the Customer's reservation now.
+          setMessage({ text: result.message })
+          currentOrder.reload()
+          break
         case 'salesClosed':
           // The Show started while this page was open: the refreshed seat map shows it closed.
           setSelected(new Set())
@@ -195,7 +209,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
     } catch (error) {
       // The answer was lost, so the seats may or may not be held. Trying again sends the same
       // request id, which returns that Hold rather than creating a second one.
-      setMessage({ text: `Could not hold the seats: ${errorMessage(error)}.`, retry: true })
+      setMessage({ text: `Could not hold the seats: ${errorMessage(error)}.`, retry: () => void holdSeats(request) })
     } finally {
       setBusy(false)
     }
@@ -231,6 +245,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
           setChange(undefined)
           current.set(null)
           setMessage({ text: endedMessage(result.hold.status) })
+          currentOrder.reload()
           onRefresh()
           break
         case 'salesClosed':
@@ -262,6 +277,36 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
     onRefresh()
   }
 
+  /**
+   * Checks out the Hold as this tab sees it into a Pending Order and opens it. Retrying after a
+   * lost answer is safe: a Hold creates at most one Order, and a retry returns that Order.
+   */
+  async function checkout(target: Hold) {
+    setBusy(true)
+    setMessage(undefined)
+    setNotice(undefined)
+    try {
+      const result = await checkoutHold(target.id, target.revision)
+      switch (result.kind) {
+        case 'created':
+        case 'retried':
+          announceReservationChange()
+          navigate(orderPath(result.order.id))
+          break
+        case 'stale':
+          staleHold(result.hold, result.message)
+          break
+        case 'ended':
+          holdChanged(null, endedMessage(result.hold.status))
+          break
+      }
+    } catch (error) {
+      setMessage({ text: `Could not check out: ${errorMessage(error)}.`, retry: () => void checkout(target) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function cancel(target: Hold) {
     setBusy(true)
     setMessage(undefined)
@@ -279,6 +324,12 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
       setBusy(false)
     }
   }
+
+  /** The Pending Order's countdown reached zero: ask the server, whose clock decides. */
+  const orderCountdownEnded = useCallback(() => {
+    currentOrder.reload()
+    onRefresh()
+  }, [currentOrder.reload, onRefresh])
 
   /** The countdown reached zero: ask the server, whose clock decides. */
   const countdownEnded = useCallback(
@@ -344,10 +395,18 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
           <p role="alert" className="hold-message">
             {message.text}{' '}
             {message.retry && (
-              <button type="button" className="link" disabled={busy} onClick={() => void holdSeats(attempt)}>
+              <button type="button" className="link" disabled={busy} onClick={message.retry}>
                 Try again
               </button>
             )}
+          </p>
+        )}
+        {currentOrder.state.kind === 'failed' && (
+          <p role="alert">
+            Could not load your Order: {errorMessage(currentOrder.state.error)}{' '}
+            <button type="button" className="link" onClick={currentOrder.reload}>
+              Try again
+            </button>
           </p>
         )}
         {current.state.kind === 'failed' && (
@@ -358,11 +417,13 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
             </button>
           </p>
         )}
-        {holdHere && changing ? (
+        {pendingOrder ? (
+          <PendingOrderNotice order={pendingOrder} onExpired={orderCountdownEnded} />
+        ) : holdHere && changing ? (
           <>
             <h2>Change your seats</h2>
             <p className="countdown">
-              Your Hold ends in <Countdown hold={holdHere} onExpired={countdownEnded} />
+              Your Hold ends in <Countdown of={holdHere} onExpired={countdownEnded} />
             </p>
             {selection.length === 0 ? (
               <p>Select at least one seat. To release every seat, keep your current seats and cancel the Hold.</p>
@@ -400,6 +461,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
               )
             }
             onCancel={(target) => void cancel(target)}
+            onCheckout={(target) => void checkout(target)}
             onExpired={countdownEnded}
           />
         ) : !show.salesOpen ? (
@@ -431,7 +493,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
                   <button
                     type="button"
                     className="primary"
-                    disabled={busy || current.state.kind !== 'loaded'}
+                    disabled={busy || current.state.kind !== 'loaded' || currentOrder.state.kind !== 'loaded'}
                     onClick={() => void holdSeats()}
                   >
                     {busy ? 'Holding…' : `Hold ${selection.length === 1 ? 'this seat' : 'these seats'}`}
@@ -472,6 +534,7 @@ function HoldPanel({
   onChange,
   onRemove,
   onCancel,
+  onCheckout,
   onExpired,
 }: {
   hold: Hold
@@ -480,6 +543,7 @@ function HoldPanel({
   onChange: (hold: Hold) => void
   onRemove: (hold: Hold, seat: HeldSeat) => void
   onCancel: (hold: Hold) => void
+  onCheckout: (hold: Hold) => void
   onExpired: (hold: Hold) => void
 }) {
   const total = hold.seats.reduce((sum, seat) => sum + seat.price, 0)
@@ -487,7 +551,7 @@ function HoldPanel({
     <>
       <h2>Your Hold</h2>
       <p className="countdown">
-        Held for you for <Countdown hold={hold} onExpired={onExpired} />
+        Held for you for <Countdown of={hold} onExpired={onExpired} />
       </p>
       <SeatList
         seats={hold.seats}
@@ -499,7 +563,11 @@ function HoldPanel({
         released.
         {!salesOpen && ' The Show has started, so these seats can no longer be changed, but they stay yours until then.'}
       </p>
+      <p className="hint">Checking out locks these prices and keeps the same deadline.</p>
       <div className="actions">
+        <button type="button" className="primary" disabled={busy} onClick={() => onCheckout(hold)}>
+          {busy ? 'Please wait…' : 'Check out'}
+        </button>
         {salesOpen && (
           <button type="button" disabled={busy} onClick={() => onChange(hold)}>
             Change seats
@@ -530,7 +598,7 @@ function OtherShowHold({
   return (
     <p className="other-hold" role="status">
       You have a Hold on {hold.seats.length} {hold.seats.length === 1 ? 'seat' : 'seats'} for {hold.show.eventName} at{' '}
-      {hold.show.venueName}, <Countdown hold={hold} onExpired={onExpired} /> left.{' '}
+      {hold.show.venueName}, <Countdown of={hold} onExpired={onExpired} /> left.{' '}
       <a href={path} onClick={onLinkClick(path)}>
         Go to your Hold
       </a>
@@ -539,59 +607,34 @@ function OtherShowHold({
   )
 }
 
-/** Time left by the server's clock; reports the Hold once when it reaches zero. */
-function Countdown({ hold, onExpired }: { hold: Hold; onExpired: (hold: Hold) => void }) {
-  const remaining = useRemaining(hold)
-  const reported = useRef<Hold>(undefined)
-
-  useEffect(() => {
-    if (remaining === 0 && reported.current !== hold) {
-      reported.current = hold
-      onExpired(hold)
-    }
-  }, [remaining, hold, onExpired])
-
-  return <strong role="timer">{formatRemaining(remaining)}</strong>
-}
-
-function SeatList<T extends HeldSeat>({ seats, onRemove }: { seats: T[]; onRemove?: (seat: T) => void }) {
+/**
+ * The Customer's one reservation is a Pending Order, checked out from their Hold: no seats can be
+ * held until it is paid, cancelled or expired.
+ */
+function PendingOrderNotice({ order, onExpired }: { order: Order; onExpired: (order: Order) => void }) {
+  const path = orderPath(order.id)
   return (
-    <ul>
-      {seats.map((seat) => (
-        <li key={seat.id}>
-          <span>
-            {seat.label} · {categoryName(seat.category)}
-          </span>
-          <span>{formatVnd(seat.price)}</span>
-          {onRemove ? (
-            <button type="button" className="link" onClick={() => onRemove(seat)}>
-              Remove
-            </button>
-          ) : (
-            <span />
-          )}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function Total({ count, amount }: { count: number; amount: number }) {
-  return (
-    <p className="total">
-      <span>
-        Total for {count} {count === 1 ? 'seat' : 'seats'}
-      </span>
-      <strong>{formatVnd(amount)}</strong>
+    <p className="other-hold" role="status">
+      You have a Pending Order for {order.seats.length} {order.seats.length === 1 ? 'seat' : 'seats'} for{' '}
+      {order.show.eventName} at {order.show.venueName}, <Countdown of={order} onExpired={onExpired} /> left.{' '}
+      <a href={path} onClick={onLinkClick(path)}>
+        Go to your Order
+      </a>
+      . To hold other seats, cancel it first.
     </p>
   )
 }
 
 /** What the Customer is told when their Hold has ended, however they found out. */
 function endedMessage(status: HoldStatus): string {
-  return status === 'EXPIRED'
-    ? 'Your Hold has expired and its seats were released. Select seats and hold them again to reserve them.'
-    : 'Your Hold was cancelled and its seats released.'
+  switch (status) {
+    case 'EXPIRED':
+      return 'Your Hold has expired and its seats were released. Select seats and hold them again to reserve them.'
+    case 'CHECKED_OUT':
+      return 'Your Hold has been checked out into an Order.'
+    default:
+      return 'Your Hold was cancelled and its seats released.'
+  }
 }
 
 function sameSeats(a: number[], b: number[]): boolean {
