@@ -81,12 +81,26 @@ class OrderController {
     }
 
     @PostMapping("/{orderId}/cancel")
-    @Operation(summary = "Cancel a Pending Order and release its ShowSeats at once; a cancelled or expired Order is returned unchanged")
-    OrderView cancel(@PathVariable long orderId, @AuthenticationPrincipal SignedInCustomer customer) {
+    @Operation(summary = "Cancel a Pending Order, releasing its ShowSeats at once and rejecting any open Payment Attempt; a cancelled or expired Order is returned unchanged and a Paid Order cannot be cancelled")
+    ResponseEntity<?> cancel(@PathVariable long orderId, @AuthenticationPrincipal SignedInCustomer customer) {
         return switch (orders.cancel(customer.id(), orderId)) {
-            case Cancellation.Cancelled(OrderView order) -> order;
+            case Cancellation.Cancelled(OrderView order) -> ResponseEntity.ok(order);
+            case Cancellation.Paid(OrderView order) ->
+                    conflict("This Order has already been paid, so it can no longer be cancelled.", "ORDER_PAID", order);
             case Cancellation.NotFound() -> throw new NotFound();
         };
+    }
+
+    /**
+     * The Order was not changed, and is returned in its current state for the browser to show:
+     * {@code ORDER_PAID} when cancelling an Order that is Paid, which is final.
+     */
+    record OrderConflictError(int status, String error, String message, String reason, OrderView order) {
+    }
+
+    private static ResponseEntity<OrderConflictError> conflict(String message, String reason, OrderView order) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new OrderConflictError(HttpStatus.CONFLICT.value(),
+                HttpStatus.CONFLICT.getReasonPhrase(), message, reason, order));
     }
 
     /** {@code revision} is the Hold's revision the Customer decided to check out. */

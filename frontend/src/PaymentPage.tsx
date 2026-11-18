@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  cancelOrder,
   confirmPayment,
   fetchPaymentAttempt,
   NotFoundError,
+  startPayment,
+  type Order,
   type PaymentAttempt,
   type PaymentOutcome,
 } from './api'
@@ -16,7 +19,8 @@ import { errorMessage, useRemote } from './useRemote'
 /**
  * The mock gateway: the Customer pays an Order's full locked total by choosing success or failure.
  * The attempt is shown as the server reports it, so a reload or a lost answer shows its real state.
- * Success leads straight to the Tickets just issued.
+ * Success leads straight to the Tickets just issued. After a failure the Order is still pending
+ * until its original deadline, so the Customer may try again with a new attempt or cancel it.
  */
 export function PaymentPage({ attemptId }: { attemptId: number }) {
   const auth = useAuth()
@@ -106,8 +110,50 @@ function Gateway({
     }
   }
 
+  /** After a failure: a new attempt, or the open one if another tab already started it. */
+  async function retry() {
+    setBusy(true)
+    setMessage(undefined)
+    try {
+      const started = await startPayment(order.id)
+      if (started.kind === 'started') {
+        navigate(paymentPath(started.attempt.id))
+        return
+      }
+      setMessage(started.message)
+      onReload()
+    } catch (error) {
+      setMessage(`Could not start a new payment: ${errorMessage(error)}. Please try again.`)
+      onReload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancel() {
+    setBusy(true)
+    setMessage(undefined)
+    try {
+      const cancellation = await cancelOrder(order.id)
+      announceReservationChange()
+      if (cancellation.kind === 'cancelled') {
+        navigate(orderPath(order.id))
+        return
+      }
+      setMessage(cancellation.message)
+      onReload()
+    } catch (error) {
+      // The answer was lost, so the Order may or may not be cancelled: show it as it is now.
+      setMessage(`Could not cancel the Order: ${errorMessage(error)}. It is shown as it is now.`)
+      onReload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   /** The countdown reached zero: ask the server, whose clock decides. */
   const countdownEnded = useCallback(() => onReload(), [onReload])
+  const canRetry = attempt.status === 'FAILED' && order.status === 'PENDING'
 
   return (
     <>
@@ -126,7 +172,7 @@ function Gateway({
             {message}
           </p>
         )}
-        {attempt.status === 'OPEN' && order.status === 'PENDING' && (
+        {(attempt.status === 'OPEN' || attempt.status === 'FAILED') && order.status === 'PENDING' && (
           <p className="countdown">
             Pay before your seats are released in <Countdown of={order} onExpired={countdownEnded} />
           </p>
@@ -139,14 +185,7 @@ function Gateway({
             </a>
           </p>
         )}
-        {attempt.status === 'FAILED' && (
-          <p role="alert" className="hold-message">
-            This payment failed. Nothing was charged and your seats stay reserved until the deadline.{' '}
-            <a href={orderPath(order.id)} onClick={onLinkClick(orderPath(order.id))}>
-              Back to your Order
-            </a>
-          </p>
-        )}
+        {attempt.status === 'FAILED' && <FailedPayment order={order} />}
         {attempt.status === 'REJECTED' && (
           <p role="alert" className="hold-message">
             {order.status === 'CANCELLED'
@@ -175,10 +214,57 @@ function Gateway({
             </div>
           </>
         )}
+        {canRetry && (
+          <div className="actions">
+            <button type="button" className="primary" disabled={busy} onClick={() => void retry()}>
+              Try again
+            </button>
+            <button type="button" disabled={busy} onClick={() => void cancel()}>
+              Cancel Order
+            </button>
+          </div>
+        )}
         <button type="button" className="link" onClick={onReload}>
           Refresh
         </button>
       </section>
     </>
   )
+}
+
+/** A failed attempt, with what has become of its Order since. */
+function FailedPayment({ order }: { order: Order }) {
+  const back = showPath(order.show.id)
+  const tickets = orderTicketsPath(order.id)
+  switch (order.status) {
+    case 'PENDING':
+      return (
+        <p role="alert" className="hold-message">
+          This payment failed. Nothing was charged and your seats stay reserved until the same deadline. Try again
+          or cancel the Order.
+        </p>
+      )
+    case 'PAID':
+      return (
+        <p role="status" className="hold-message">
+          This payment failed, but the Order has since been paid.{' '}
+          <a href={tickets} onClick={onLinkClick(tickets)}>
+            See your Tickets
+          </a>
+        </p>
+      )
+    case 'EXPIRED':
+    case 'CANCELLED':
+      return (
+        <p role="alert" className="hold-message">
+          {order.status === 'EXPIRED'
+            ? 'This payment failed, and the Order has since expired at its deadline.'
+            : 'This payment failed, and the Order has since been cancelled.'}{' '}
+          Its seats were released.{' '}
+          <a href={back} onClick={onLinkClick(back)}>
+            Select seats again
+          </a>
+        </p>
+      )
+  }
 }

@@ -98,7 +98,12 @@ function OrderDetails({
     setBusy(true)
     setMessage(undefined)
     try {
-      onChanged(await cancelOrder(order.id))
+      const cancellation = await cancelOrder(order.id)
+      if (cancellation.kind === 'paid') {
+        // Paid meanwhile, in another tab or device.
+        setMessage(cancellation.message)
+      }
+      onChanged(cancellation.order)
       announceReservationChange()
     } catch (error) {
       // The answer was lost, so the Order may or may not be cancelled: show it as it is now.

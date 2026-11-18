@@ -137,10 +137,14 @@ public class Orders {
     sealed interface Cancellation {
 
         /**
-         * {@code order} is cancelled, or had already ended and is returned unchanged, so a
-         * repeated cancellation is harmless.
+         * {@code order} is cancelled, or had already expired or been cancelled and is returned
+         * unchanged, so a repeated cancellation is harmless.
          */
         record Cancelled(OrderView order) implements Cancellation {
+        }
+
+        /** {@code order} is Paid, which is final, so it was not cancelled; it is returned unchanged. */
+        record Paid(OrderView order) implements Cancellation {
         }
 
         /** Another Customer's Order or an unknown id. */
@@ -149,9 +153,11 @@ public class Orders {
     }
 
     /**
-     * Cancels the Customer's Pending Order, releasing its ShowSeats at once. An Order that has
-     * already ended is returned unchanged. The deadline is judged after the Order's row and its
-     * ShowSeat rows (in id order) are locked.
+     * Cancels the Customer's Pending Order, releasing its ShowSeats at once and closing any open
+     * Payment Attempt as Rejected. A Paid Order is final and is not cancelled; an Expired or
+     * Cancelled one is returned unchanged. The deadline is judged after the Order's row and its
+     * ShowSeat rows (in id order) are locked: the order a payment confirmation locks them in, so a
+     * cancellation and a confirmation of the same Order are serialised and exactly one wins.
      */
     Cancellation cancel(long customer, long order) {
         return transaction.execute(status -> {
@@ -165,10 +171,16 @@ public class Orders {
                     .param(order).query(Long.class).list();
             Instant now = now();
             OrderView current = view(customer, order, now).orElseThrow();
+            if (current.status() == OrderStatus.PAID) {
+                return new Cancellation.Paid(current);
+            }
             if (current.status() != OrderStatus.PENDING) {
                 return new Cancellation.Cancelled(current);
             }
             jdbc.sql("update customer_order set status = 'CANCELLED' where id = ?").param(order).update();
+            // Any open Payment Attempt is closed as Rejected, so a later outcome for it is rejected (ADR 0005).
+            jdbc.sql("update payment_attempt set status = 'REJECTED', settled_at = ? where order_id = ? and status = 'OPEN'")
+                    .params(Timestamp.from(now), order).update();
             return new Cancellation.Cancelled(view(customer, order, now).orElseThrow());
         });
     }
