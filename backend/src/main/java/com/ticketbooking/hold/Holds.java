@@ -1,5 +1,6 @@
 package com.ticketbooking.hold;
 
+import com.ticketbooking.catalogue.SalesCutoff;
 import com.ticketbooking.catalogue.SeatCategory;
 import com.ticketbooking.hold.HoldView.HeldSeat;
 import com.ticketbooking.hold.HoldView.HoldStatus;
@@ -76,6 +77,10 @@ class Holds {
         record HoldExists(HoldView hold) implements Acquisition {
         }
 
+        /** The selection is for a Show that has started, past its Sales Cutoff; nothing changed. */
+        record SalesClosed() implements Acquisition {
+        }
+
         /** The selection itself is not a possible Hold; {@code message} explains why. */
         record Invalid(String message) implements Acquisition {
         }
@@ -113,6 +118,9 @@ class Holds {
             }
             long show = locked.getFirst().showId();
             Instant now = now();
+            if (salesClosed(show, now)) {
+                return new Acquisition.SalesClosed();
+            }
             Optional<Long> active = activeHold(customer, now);
             if (active.isPresent()) {
                 return new Acquisition.HoldExists(view(customer, active.get(), now).orElseThrow());
@@ -150,6 +158,10 @@ class Holds {
 
         /** {@code hold} is cancelled or expired and can no longer change. */
         record NotActive(HoldView hold) implements Replacement {
+        }
+
+        /** The new selection is for a Show that has started, past its Sales Cutoff. */
+        record SalesClosed() implements Replacement {
         }
 
         /** The new selection is not a possible Hold; {@code message} explains why. */
@@ -192,6 +204,9 @@ class Holds {
             Optional<String> wrongSeats = invalidShowSeats(locked, seats.size());
             if (wrongSeats.isPresent()) {
                 return new Replacement.Invalid(wrongSeats.get());
+            }
+            if (salesClosed(locked.getFirst().showId(), now)) {
+                return new Replacement.SalesClosed();
             }
             List<SeatRef> unavailable = unavailable(seats, now, hold);
             if (!unavailable.isEmpty()) {
@@ -290,6 +305,16 @@ class Holds {
             return Optional.of("All seats of a Hold must be for the same Show.");
         }
         return Optional.empty();
+    }
+
+    /**
+     * Whether {@code show} is past its {@link SalesCutoff} at {@code now}. A Show's start time never
+     * changes, so it is read without a lock.
+     */
+    private boolean salesClosed(long show, Instant now) {
+        Instant startsAt = jdbc.sql("select starts_at from show where id = ?").param(show)
+                .query((rs, row) -> rs.getTimestamp("starts_at").toInstant()).single();
+        return !SalesCutoff.salesOpen(startsAt, now);
     }
 
     private void lockCustomer(long customer) {

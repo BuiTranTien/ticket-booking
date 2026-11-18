@@ -92,10 +92,12 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
   const hold = current.state.kind === 'loaded' ? current.state.value : null
   const holdHere = hold !== null && hold.show.id === show.id ? hold : null
   const heldIds = new Set(holdHere?.seats.map((seat) => seat.id) ?? [])
-  // Once the Hold has ended or moved, there is nothing left to change.
-  const changing = change && holdHere?.id === change.holdId ? change : undefined
-  // While changing seats, the Hold's own seats can be kept or dropped like available ones.
-  const selectable = (seat: ShowSeatView) => seat.available || (changing !== undefined && heldIds.has(seat.id))
+  // Once the Hold has ended or moved, or the Show has started, there is nothing left to change.
+  const changing = show.salesOpen && change && holdHere?.id === change.holdId ? change : undefined
+  // While changing seats, the Hold's own seats can be kept or dropped like available ones. Once the
+  // Show has started (its Sales Cutoff), no seat can be selected at all.
+  const selectable = (seat: ShowSeatView) =>
+    show.salesOpen && (seat.available || (changing !== undefined && heldIds.has(seat.id)))
 
   // Seats that became unavailable after a refresh drop out of the selection.
   const selection = show.seats.filter((seat) => selectable(seat) && selected.has(seat.id))
@@ -180,6 +182,12 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
           current.set(result.hold)
           setMessage({ text: result.message })
           break
+        case 'salesClosed':
+          // The Show started while this page was open: the refreshed seat map shows it closed.
+          setSelected(new Set())
+          setMessage({ text: `${result.message} Nothing was reserved.` })
+          onRefresh()
+          break
         case 'rejected':
           setMessage({ text: result.message })
           break
@@ -223,6 +231,12 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
           setChange(undefined)
           current.set(null)
           setMessage({ text: endedMessage(result.hold.status) })
+          onRefresh()
+          break
+        case 'salesClosed':
+          setChange(undefined)
+          setSelected(new Set())
+          setMessage({ text: `${result.message} Your Hold was not changed.` })
           onRefresh()
           break
         case 'rejected':
@@ -292,6 +306,11 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
       <p className="show-meta">
         {show.venue.name} · {formatShowTime(show.startsAt, show.endsAt, show.venue.timeZone)}
       </p>
+      {!show.salesOpen && (
+        <p className="sales-closed" role="status">
+          This Show has started, so sales have closed: seats can no longer be held.
+        </p>
+      )}
 
       <ul className="legend" aria-label="Legend">
         <li>
@@ -311,7 +330,14 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
         </li>
       </ul>
 
-      <SeatMap seats={show.seats} selected={selected} held={heldIds} selectable={selectable} onToggle={toggle} />
+      <SeatMap
+        seats={show.seats}
+        salesOpen={show.salesOpen}
+        selected={selected}
+        held={heldIds}
+        selectable={selectable}
+        onToggle={toggle}
+      />
 
       <aside className="selection" aria-live="polite">
         {message && (
@@ -364,6 +390,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
         ) : holdHere ? (
           <HoldPanel
             hold={holdHere}
+            salesOpen={show.salesOpen}
             busy={busy}
             onChange={startChange}
             onRemove={(target, seat) =>
@@ -375,9 +402,11 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
             onCancel={(target) => void cancel(target)}
             onExpired={countdownEnded}
           />
+        ) : !show.salesOpen ? (
+          hold !== null && <OtherShowHold hold={hold} canMoveHere={false} onExpired={countdownEnded} />
         ) : (
           <>
-            {hold !== null && <OtherShowHold hold={hold} onExpired={countdownEnded} />}
+            {hold !== null && <OtherShowHold hold={hold} canMoveHere onExpired={countdownEnded} />}
             <h2>Your selection</h2>
             {selection.length === 0 ? (
               <p>Select up to {MAX_SELECTION} available seats on the map.</p>
@@ -433,10 +462,12 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
 
 /**
  * The Customer's active Hold on this Show: its seats, total and countdown, and ways to change its
- * seats, remove one of several, or cancel it.
+ * seats, remove one of several, or cancel it. Once the Show has started its seats can no longer
+ * change, but the Hold keeps them until its own deadline.
  */
 function HoldPanel({
   hold,
+  salesOpen,
   busy,
   onChange,
   onRemove,
@@ -444,6 +475,7 @@ function HoldPanel({
   onExpired,
 }: {
   hold: Hold
+  salesOpen: boolean
   busy: boolean
   onChange: (hold: Hold) => void
   onRemove: (hold: Hold, seat: HeldSeat) => void
@@ -457,16 +489,22 @@ function HoldPanel({
       <p className="countdown">
         Held for you for <Countdown hold={hold} onExpired={onExpired} />
       </p>
-      <SeatList seats={hold.seats} onRemove={hold.seats.length > 1 && !busy ? (seat) => onRemove(hold, seat) : undefined} />
+      <SeatList
+        seats={hold.seats}
+        onRemove={salesOpen && hold.seats.length > 1 && !busy ? (seat) => onRemove(hold, seat) : undefined}
+      />
       <Total count={hold.seats.length} amount={total} />
       <p className="hint">
         Only you see this countdown; everyone else sees these seats as unavailable. When it reaches zero the seats are
         released.
+        {!salesOpen && ' The Show has started, so these seats can no longer be changed, but they stay yours until then.'}
       </p>
       <div className="actions">
-        <button type="button" disabled={busy} onClick={() => onChange(hold)}>
-          Change seats
-        </button>
+        {salesOpen && (
+          <button type="button" disabled={busy} onClick={() => onChange(hold)}>
+            Change seats
+          </button>
+        )}
         <button type="button" disabled={busy} onClick={() => onCancel(hold)}>
           Cancel Hold
         </button>
@@ -475,8 +513,19 @@ function HoldPanel({
   )
 }
 
-/** The Customer's active Hold is for another Show: say where, since a Customer has only one Hold. */
-function OtherShowHold({ hold, onExpired }: { hold: Hold; onExpired: (hold: Hold) => void }) {
+/**
+ * The Customer's active Hold is for another Show: say where, since a Customer has only one Hold.
+ * `canMoveHere` is false once this Show has started, when the Hold can no longer move to it.
+ */
+function OtherShowHold({
+  hold,
+  canMoveHere,
+  onExpired,
+}: {
+  hold: Hold
+  canMoveHere: boolean
+  onExpired: (hold: Hold) => void
+}) {
   const path = showPath(hold.show.id)
   return (
     <p className="other-hold" role="status">
@@ -485,7 +534,7 @@ function OtherShowHold({ hold, onExpired }: { hold: Hold; onExpired: (hold: Hold
       <a href={path} onClick={onLinkClick(path)}>
         Go to your Hold
       </a>
-      , or select seats here to move your Hold to this Show with the same deadline.
+      {canMoveHere ? ', or select seats here to move your Hold to this Show with the same deadline.' : '.'}
     </p>
   )
 }
@@ -563,12 +612,15 @@ function newRequestId(): string {
 
 function SeatMap({
   seats,
+  salesOpen,
   selected,
   held,
   selectable,
   onToggle,
 }: {
   seats: ShowSeatView[]
+  /** False once the Show has started: the whole map is then shown closed for booking. */
+  salesOpen: boolean
   selected: ReadonlySet<number>
   /** ShowSeats in the viewer's own Hold, which the server reports as unavailable like any other. */
   held: ReadonlySet<number>
@@ -582,7 +634,11 @@ function SeatMap({
   }
 
   return (
-    <div className="seat-map" role="group" aria-label="Seat map">
+    <div
+      className={`seat-map${salesOpen ? '' : ' closed'}`}
+      role="group"
+      aria-label={salesOpen ? 'Seat map' : 'Seat map, closed for booking'}
+    >
       <div className="stage">Stage</div>
       {[...rows].map(([row, rowSeats]) => (
         <div key={row} className="seat-row">

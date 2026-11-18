@@ -20,6 +20,8 @@ export interface ShowSummary {
   id: number
   startsAt: string
   endsAt: string
+  /** False from the Show's start time on (its Sales Cutoff), judged by the server's clock. */
+  salesOpen: boolean
   venue: VenueRef
   prices: Prices
 }
@@ -47,6 +49,8 @@ export interface ShowDetail {
   venue: VenueRef
   startsAt: string
   endsAt: string
+  /** False from the Show's start time on (its Sales Cutoff): no seat can then be held, whatever its availability. */
+  salesOpen: boolean
   prices: Prices
   seats: ShowSeatView[]
 }
@@ -106,6 +110,8 @@ export type Acquisition =
   | { kind: 'retried'; hold: Hold }
   | { kind: 'seatsUnavailable'; message: string; seats: { id: number; label: string }[] }
   | { kind: 'holdExists'; message: string; hold: Hold }
+  /** The Show has started, past its Sales Cutoff; nothing was reserved. */
+  | { kind: 'salesClosed'; message: string }
   | { kind: 'rejected'; message: string }
 
 /** The server answered, but not with what the screen asked for. */
@@ -137,9 +143,14 @@ export async function acquireHold(requestId: string, showSeatIds: number[]): Pro
   }
   if (response.status === 409) {
     const body = await response.json()
-    return body.reason === 'HOLD_EXISTS'
-      ? { kind: 'holdExists', message: body.message, hold: withClockOffset(body.hold) }
-      : { kind: 'seatsUnavailable', message: body.message, seats: body.unavailableShowSeats }
+    switch (body.reason) {
+      case 'HOLD_EXISTS':
+        return { kind: 'holdExists', message: body.message, hold: withClockOffset(body.hold) }
+      case 'SALES_CLOSED':
+        return { kind: 'salesClosed', message: body.message }
+      case 'SEATS_UNAVAILABLE':
+        return { kind: 'seatsUnavailable', message: body.message, seats: body.unavailableShowSeats }
+    }
   }
   if (response.status === 400 || response.status === 422) {
     return { kind: 'rejected', message: (await response.json()).message }
@@ -169,6 +180,8 @@ export type Replacement =
   | { kind: 'stale'; message: string; hold: Hold }
   /** The Hold is cancelled or expired, as `hold` shows, and can no longer change. */
   | { kind: 'ended'; message: string; hold: Hold }
+  /** The new seats are for a Show that has started, past its Sales Cutoff; the Hold was not changed. */
+  | { kind: 'salesClosed'; message: string }
   | { kind: 'rejected'; message: string }
 
 /**
@@ -193,6 +206,8 @@ export async function replaceHold(holdId: number, revision: number, showSeatIds:
         return { kind: 'ended', message: body.message, hold: withClockOffset(body.hold) }
       case 'SEATS_UNAVAILABLE':
         return { kind: 'seatsUnavailable', message: body.message, seats: body.unavailableShowSeats }
+      case 'SALES_CLOSED':
+        return { kind: 'salesClosed', message: body.message }
     }
   }
   if (response.status === 400) {

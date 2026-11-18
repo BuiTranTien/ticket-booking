@@ -37,7 +37,9 @@ export function CataloguePage() {
                     <span className="badge premium">Premium {formatVnd(show.prices.premium)}</span>
                     <span className="badge standard">Standard {formatVnd(show.prices.standard)}</span>
                   </span>
-                  <span className="show-action">Choose seats →</span>
+                  <span className={`show-action${show.salesOpen ? '' : ' closed'}`}>
+                    {show.salesOpen ? 'Choose seats →' : 'Sales closed — the Show has started'}
+                  </span>
                 </a>
               </li>
             ))}

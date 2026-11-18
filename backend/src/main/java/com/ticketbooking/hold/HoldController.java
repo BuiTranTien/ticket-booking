@@ -55,6 +55,7 @@ class HoldController {
             case Acquisition.SeatsUnavailable(List<SeatRef> seats) -> conflict(seatsUnavailable(seats));
             case Acquisition.HoldExists(HoldView hold) -> conflict(holdConflict(
                     "You already have a Hold. Cancel it before holding other seats.", "HOLD_EXISTS", hold));
+            case Acquisition.SalesClosed() -> conflict(salesClosed());
             case Acquisition.Invalid(String message) -> ApiError.response(HttpStatus.BAD_REQUEST, message);
         };
     }
@@ -96,6 +97,7 @@ class HoldController {
                             ? "Your Hold has expired. Hold seats again to continue."
                             : "Your Hold was cancelled. Hold seats again to continue.",
                     "HOLD_NOT_ACTIVE", hold));
+            case Replacement.SalesClosed() -> conflict(salesClosed());
             case Replacement.Invalid(String message) -> ApiError.response(HttpStatus.BAD_REQUEST, message);
             case Replacement.NotFound() -> throw new NotFound();
         };
@@ -124,6 +126,15 @@ class HoldController {
                 "Some of these seats are no longer available: "
                         + seats.stream().map(SeatRef::label).collect(Collectors.joining(", ")) + ".",
                 "SEATS_UNAVAILABLE", seats);
+    }
+
+    /** Nothing changed because the selection is for a Show that has started (the Sales Cutoff). */
+    record SalesClosedError(int status, String error, String message, String reason) {
+    }
+
+    private static SalesClosedError salesClosed() {
+        return new SalesClosedError(HttpStatus.CONFLICT.value(), HttpStatus.CONFLICT.getReasonPhrase(),
+                "Sales for this Show have closed because it has started.", "SALES_CLOSED");
     }
 
     private static ResponseEntity<?> conflict(Object body) {

@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +46,7 @@ class CatalogueQueries {
     }
 
     List<EventSummary> events() {
+        Instant now = clock.instant();
         Map<Long, EventSummary> events = new LinkedHashMap<>();
         jdbc.sql(SHOWS + """
                         group by s.id, e.id, v.id
@@ -56,8 +58,9 @@ class CatalogueQueries {
                         event = new EventSummary(eventId, rs.getString("event_name"), new ArrayList<>());
                         events.put(eventId, event);
                     }
-                    event.shows().add(new ShowSummary(rs.getLong("id"), rs.getTimestamp("starts_at").toInstant(),
-                            rs.getTimestamp("ends_at").toInstant(), venue(rs), prices(rs)));
+                    Instant startsAt = rs.getTimestamp("starts_at").toInstant();
+                    event.shows().add(new ShowSummary(rs.getLong("id"), startsAt,
+                            rs.getTimestamp("ends_at").toInstant(), SalesCutoff.salesOpen(startsAt, now), venue(rs), prices(rs)));
                     return event;
                 })
                 .list();
@@ -67,14 +70,17 @@ class CatalogueQueries {
     }
 
     Optional<ShowDetail> show(long id) {
+        Instant now = clock.instant();
         return jdbc.sql(SHOWS + """
                         where s.id = ?
                         group by s.id, e.id, v.id""")
                 .param(id)
-                .query((rs, row) -> new ShowDetail(rs.getLong("id"),
-                        new EventRef(rs.getLong("event_id"), rs.getString("event_name")), venue(rs),
-                        rs.getTimestamp("starts_at").toInstant(), rs.getTimestamp("ends_at").toInstant(), prices(rs),
-                        seats(id)))
+                .query((rs, row) -> {
+                    Instant startsAt = rs.getTimestamp("starts_at").toInstant();
+                    return new ShowDetail(rs.getLong("id"),
+                            new EventRef(rs.getLong("event_id"), rs.getString("event_name")), venue(rs), startsAt,
+                            rs.getTimestamp("ends_at").toInstant(), SalesCutoff.salesOpen(startsAt, now), prices(rs), seats(id, now));
+                })
                 .optional();
     }
 
@@ -83,7 +89,7 @@ class CatalogueQueries {
      * reserved by an active Hold or Pending Order. Expiry takes effect at the deadline by the
      * application Clock, without cleanup, so reservations past their deadline no longer count.
      */
-    private List<ShowSeatView> seats(long show) {
+    private List<ShowSeatView> seats(long show, Instant now) {
         return jdbc.sql("""
                         select ss.id, st.label, st.row_label, st.seat_number, st.category, ss.price,
                                ss.status = 'AVAILABLE'
@@ -100,7 +106,7 @@ class CatalogueQueries {
                         where ss.show_id = :show
                         order by st.row_label, st.seat_number""")
                 .param("show", show)
-                .param("now", Timestamp.from(clock.instant()))
+                .param("now", Timestamp.from(now))
                 .query((rs, row) -> new ShowSeatView(rs.getLong("id"), rs.getString("label"), rs.getString("row_label"),
                         rs.getInt("seat_number"), SeatCategory.valueOf(rs.getString("category")), rs.getLong("price"),
                         rs.getBoolean("available")))
