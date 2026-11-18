@@ -1,0 +1,401 @@
+package com.ticketbooking.payment;
+
+import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
+import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ticketbooking.support.ApiClient;
+import com.ticketbooking.support.ApiClient.ApiResponse;
+import com.ticketbooking.support.BrowserSession;
+import com.ticketbooking.support.FreshDatabase;
+import com.ticketbooking.support.IntegrationTest;
+import com.ticketbooking.support.MutableClock;
+import com.ticketbooking.support.OwnershipIsolation;
+import com.ticketbooking.support.SqlInvariants;
+import com.ticketbooking.support.TestCustomers;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Paying a Pending Order over HTTP (ADR 0005): a Payment Attempt for the Order's full locked
+ * total, confirmed with success on the mock gateway, makes the Order Paid, its ShowSeats Sold and
+ * issues one Ticket per ShowSeat.
+ */
+@IntegrationTest
+class PaymentTest {
+
+    /** Every Hold acquired at the default instant of the test Clock ends five minutes later. */
+    private static final String DEADLINE = "2030-01-01T09:05:00Z";
+
+    @Autowired
+    ApiClient api;
+
+    @Autowired
+    TestCustomers customers;
+
+    @Autowired
+    FreshDatabase freshDatabase;
+
+    @Autowired
+    MutableClock clock;
+
+    @Autowired
+    SqlInvariants invariants;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    long show;
+
+    @BeforeEach
+    void startFromFreshData() {
+        freshDatabase.reset();
+        show = showId("Event 1", "Venue A");
+    }
+
+    @Test
+    void a_payment_attempt_is_created_for_the_pending_orders_full_locked_total() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1", "C3");
+        clock.advance(Duration.ofMinutes(1));
+
+        ApiResponse response = startPayment(customer, order);
+
+        assertThat(response.status()).isEqualTo(201);
+        JsonNode attempt = response.body();
+        long id = attempt.get("id").asLong();
+        assertThat(response.headers().firstValue("Location")).hasValue("/api/payment-attempts/" + id);
+        assertThat(attempt.get("status").asString()).isEqualTo("OPEN");
+        assertThat(attempt.get("amount").asLong()).isEqualTo(400_000);
+        assertThat(attempt.get("order").get("id").asLong()).isEqualTo(order);
+        assertThat(attempt.get("order").get("status").asString()).isEqualTo("PENDING");
+        assertThat(attempt.get("order").get("deadline").asString()).as("paying never extends the deadline")
+                .isEqualTo(DEADLINE);
+        assertThat(attempt.get("tickets").isEmpty()).isTrue();
+
+        assertThat(storedAttempts(order)).containsExactly("OPEN 400000");
+        assertThat(storedOrder(order)).isEqualTo("PENDING");
+    }
+
+    @Test
+    void starting_to_pay_while_an_attempt_is_open_returns_the_open_attempt() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        BrowserSession otherTab = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1");
+        long attempt = startPayment(customer, order).body().get("id").asLong();
+        clock.advance(Duration.ofMinutes(1));
+
+        for (ApiResponse again : List.of(startPayment(customer, order), startPayment(otherTab, order))) {
+            assertThat(again.status()).isEqualTo(200);
+            assertThat(again.body().get("id").asLong()).isEqualTo(attempt);
+            assertThat(again.body().get("status").asString()).isEqualTo("OPEN");
+            assertThat(again.body().get("order").get("serverTime").asString()).isEqualTo("2030-01-01T09:01:00Z");
+        }
+        assertThat(storedAttempts(order)).as("at most one open attempt per Order").containsExactly("OPEN 250000");
+    }
+
+    @Test
+    void an_attempt_can_be_started_only_while_the_order_is_pending_and_before_its_deadline() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long cancelled = order(customer, "A1");
+        customer.post("/api/orders/" + cancelled + "/cancel", null);
+
+        ApiResponse afterCancelling = startPayment(customer, cancelled);
+
+        assertThat(afterCancelling.status()).isEqualTo(409);
+        assertThat(afterCancelling.body().get("reason").asString()).isEqualTo("ORDER_NOT_PENDING");
+        assertThat(afterCancelling.body().get("message").asString())
+                .isEqualTo("This Order was cancelled, so it can no longer be paid.");
+        assertThat(afterCancelling.body().get("order").get("id").asLong()).isEqualTo(cancelled);
+        assertThat(afterCancelling.body().get("order").get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(storedAttempts(cancelled)).isEmpty();
+
+        long expiring = order(customer, "A2");
+        clock.set(Instant.parse(DEADLINE).minusMillis(1));
+        assertThat(startPayment(customer, expiring).status()).as("1 ms before the deadline").isEqualTo(201);
+
+        clock.set(Instant.parse(DEADLINE));
+        ApiResponse atTheDeadline = startPayment(customer, expiring);
+
+        assertThat(atTheDeadline.status()).as("even with an attempt open").isEqualTo(409);
+        assertThat(atTheDeadline.body().get("reason").asString()).isEqualTo("ORDER_NOT_PENDING");
+        assertThat(atTheDeadline.body().get("message").asString())
+                .isEqualTo("This Order expired at its deadline, so it can no longer be paid.");
+        assertThat(atTheDeadline.body().get("order").get("status").asString()).isEqualTo("EXPIRED");
+        assertThat(storedAttempts(expiring)).containsExactly("OPEN 250000");
+    }
+
+    @Test
+    void paying_another_customers_order_is_the_same_not_found_as_an_unknown_order() {
+        BrowserSession owner = customers.signIn(CUSTOMER_1);
+        BrowserSession other = customers.signIn(CUSTOMER_2);
+        long order = order(owner, "A1");
+
+        ApiResponse own = OwnershipIsolation.assertHiddenFromOthers(this::startPayment, owner, other, order, order + 1000);
+
+        assertThat(own.status()).isEqualTo(201);
+        assertThat(storedAttempts(order)).as("only the owner's request created an attempt").containsExactly("OPEN 250000");
+    }
+
+    @Test
+    void confirming_success_in_time_pays_the_order_sells_its_seats_and_issues_one_ticket_per_show_seat() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        JsonNode hold = hold(customer, "A1", "A2", "C3");
+        long order = checkout(customer, hold);
+        long attempt = startPayment(customer, order).body().get("id").asLong();
+        clock.advance(Duration.ofMinutes(2));
+
+        ApiResponse response = confirm(customer, attempt, "SUCCESS");
+
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode paid = response.body();
+        assertThat(paid.get("id").asLong()).isEqualTo(attempt);
+        assertThat(paid.get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(paid.get("amount").asLong()).isEqualTo(650_000);
+        assertThat(paid.get("order").get("status").asString()).isEqualTo("PAID");
+        JsonNode tickets = paid.get("tickets");
+        assertThat(tickets.valueStream().map(ticket -> ticket.get("seatLabel").asString()))
+                .containsExactly("A1", "A2", "C3");
+        assertThat(tickets.valueStream().map(ticket -> ticket.get("category").asString()))
+                .containsExactly("PREMIUM", "PREMIUM", "STANDARD");
+        assertThat(tickets.valueStream().map(ticket -> ticket.get("showSeatId").asLong()))
+                .containsExactlyElementsOf(showSeatIds("A1", "A2", "C3"));
+        assertThat(tickets.valueStream().map(ticket -> ticket.get("reference").asString()))
+                .allMatch(reference -> reference.matches("[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}"))
+                .doesNotHaveDuplicates();
+        assertThat(tickets.valueStream()).as("a list never carries the secret Ticket code")
+                .allMatch(ticket -> !ticket.has("code"));
+
+        assertThat(storedAttempts(order)).containsExactly("SUCCEEDED 650000");
+        assertThat(storedOrder(order)).isEqualTo("PAID");
+        assertThat(soldSeats()).containsExactly("A1", "A2", "C3");
+        List<String> codes = jdbc.sql("""
+                        select t.code from ticket t join show_seat ss on ss.id = t.show_seat_id
+                        join seat st on st.id = ss.seat_id where t.order_id = ? order by st.row_label, st.seat_number""")
+                .param(order).query(String.class).list();
+        assertThat(codes).hasSize(3).doesNotHaveDuplicates()
+                .allMatch(code -> code.matches("[A-Za-z0-9_-]{43}"), "256 random bits, base64url");
+        assertThat(jdbc.sql("select reference from ticket where order_id = ? order by id").param(order)
+                .query(String.class).list())
+                .containsExactlyElementsOf(tickets.valueStream().map(ticket -> ticket.get("reference").asString()).toList());
+        invariants.assertSatisfied();
+
+        ApiResponse consumed = customer.get("/api/holds/" + hold.get("id").asLong());
+        assertThat(consumed.body().get("status").asString()).as("the Hold lives on only as its Order")
+                .isEqualTo("CHECKED_OUT");
+        assertThat(customer.get("/api/holds/current").status()).isEqualTo(204);
+        assertThat(customer.get("/api/orders/current").status()).as("the reservation slot is free").isEqualTo(204);
+        assertThat(acquire(customer, "A5").status()).isEqualTo(201);
+
+        clock.set(Instant.parse(DEADLINE).plus(Duration.ofDays(1)));
+        assertThat(customer.refresh().status()).isEqualTo(200);
+        assertThat(available("A1", "A2", "C3")).as("Sold for good").containsExactly(false, false, false);
+        assertThat(acquire(customers.signIn(CUSTOMER_2), "A1").status()).isEqualTo(409);
+        assertThat(customer.get("/api/orders/" + order).body().get("status").asString()).isEqualTo("PAID");
+        assertThat(jdbc.sql("select code from ticket where order_id = ?").param(order).query(String.class).list())
+                .as("the Ticket codes never change").containsExactlyInAnyOrderElementsOf(codes);
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void a_success_for_an_order_that_is_no_longer_pending_is_rejected_and_issues_nothing() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long cancelled = order(customer, "A1");
+        long attempt = startPayment(customer, cancelled).body().get("id").asLong();
+        customer.post("/api/orders/" + cancelled + "/cancel", null);
+
+        ApiResponse rejected = confirm(customer, attempt, "SUCCESS");
+
+        assertThat(rejected.status()).isEqualTo(409);
+        assertThat(rejected.body().get("reason").asString()).isEqualTo("PAYMENT_REJECTED");
+        assertThat(rejected.body().get("message").asString())
+                .isEqualTo("This Order was cancelled, so it can no longer be paid.");
+        assertThat(rejected.body().get("order").get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(rejected.body().get("attempt").get("status").asString()).isEqualTo("REJECTED");
+        assertThat(storedAttempts(cancelled)).containsExactly("REJECTED 250000");
+        assertThat(storedOrder(cancelled)).isEqualTo("CANCELLED");
+
+        long expired = order(customer, "A2");
+        long late = startPayment(customer, expired).body().get("id").asLong();
+        clock.set(Instant.parse(DEADLINE));
+
+        ApiResponse afterTheDeadline = confirm(customer, late, "SUCCESS");
+
+        assertThat(afterTheDeadline.status()).isEqualTo(409);
+        assertThat(afterTheDeadline.body().get("reason").asString()).isEqualTo("PAYMENT_REJECTED");
+        assertThat(afterTheDeadline.body().get("order").get("status").asString()).isEqualTo("EXPIRED");
+        assertThat(storedAttempts(expired)).containsExactly("REJECTED 250000");
+        assertThat(soldSeats()).isEmpty();
+        assertThat(jdbc.sql("select count(*) from ticket").query(Long.class).single()).isZero();
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void confirming_success_again_returns_the_recorded_result_and_issues_no_second_ticket() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1", "A2");
+        long attempt = startPayment(customer, order).body().get("id").asLong();
+        JsonNode first = confirm(customer, attempt, "SUCCESS").body();
+
+        ApiResponse again = confirm(customer, attempt, "SUCCESS");
+
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(again.body().get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(again.body().get("tickets")).isEqualTo(first.get("tickets"));
+        assertThat(jdbc.sql("select count(*) from ticket").query(Long.class).single()).isEqualTo(2);
+
+        ApiResponse conflicting = confirm(customer, attempt, "FAILURE");
+
+        assertThat(conflicting.status()).isEqualTo(409);
+        assertThat(conflicting.body().get("reason").asString()).isEqualTo("OUTCOME_CONFLICT");
+        assertThat(conflicting.body().get("message").asString())
+                .isEqualTo("This payment has already been recorded as succeeded.");
+        assertThat(conflicting.body().get("attempt").get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(conflicting.body().get("order").get("status").asString()).isEqualTo("PAID");
+        assertThat(storedAttempts(order)).containsExactly("SUCCEEDED 500000");
+        assertThat(startPayment(customer, order).status()).as("a Paid Order is not paid again").isEqualTo(409);
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void a_failure_settles_only_the_attempt_and_leaves_the_order_pending() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long order = order(customer, "A1");
+        long attempt = startPayment(customer, order).body().get("id").asLong();
+
+        ApiResponse failed = confirm(customer, attempt, "FAILURE");
+
+        assertThat(failed.status()).isEqualTo(200);
+        assertThat(failed.body().get("status").asString()).isEqualTo("FAILED");
+        assertThat(failed.body().get("order").get("status").asString()).isEqualTo("PENDING");
+        assertThat(failed.body().get("order").get("deadline").asString()).isEqualTo(DEADLINE);
+        assertThat(failed.body().get("tickets").isEmpty()).isTrue();
+        assertThat(storedAttempts(order)).containsExactly("FAILED 250000");
+        assertThat(storedOrder(order)).isEqualTo("PENDING");
+        assertThat(soldSeats()).isEmpty();
+        assertThat(startPayment(customer, order).status()).as("a new attempt").isEqualTo(201);
+        invariants.assertSatisfied();
+    }
+
+    @Test
+    void attempts_and_issued_tickets_are_shown_after_a_reload_and_hidden_from_other_customers() {
+        BrowserSession owner = customers.signIn(CUSTOMER_1);
+        BrowserSession other = customers.signIn(CUSTOMER_2);
+        long order = order(owner, "A1", "C3");
+        long attempt = startPayment(owner, order).body().get("id").asLong();
+        clock.advance(Duration.ofMinutes(1));
+
+        ApiResponse open = OwnershipIsolation.assertHiddenFromOthers(
+                (as, id) -> as.get("/api/payment-attempts/" + id), owner, other, attempt, attempt + 1000);
+        assertThat(open.body().get("status").asString()).isEqualTo("OPEN");
+        assertThat(open.body().get("order").get("serverTime").asString()).isEqualTo("2030-01-01T09:01:00Z");
+
+        ApiResponse paid = OwnershipIsolation.assertHiddenFromOthers(
+                (as, id) -> confirm(as, id, "SUCCESS"), owner, other, attempt, attempt + 1000);
+        assertThat(paid.body().get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(owner.get("/api/payment-attempts/" + attempt).body().get("tickets"))
+                .isEqualTo(paid.body().get("tickets"));
+
+        ApiResponse issued = OwnershipIsolation.assertHiddenFromOthers(
+                (as, id) -> as.get("/api/orders/" + id + "/tickets"), owner, other, order, order + 1000);
+        assertThat(issued.body().get("order").get("status").asString()).isEqualTo("PAID");
+        assertThat(issued.body().get("order").get("show").get("eventName").asString()).isEqualTo("Event 1");
+        assertThat(issued.body().get("tickets")).isEqualTo(paid.body().get("tickets"));
+        assertThat(issued.body().get("tickets").valueStream()).allMatch(ticket -> !ticket.has("code"));
+    }
+
+    @Test
+    void the_payment_and_ticket_endpoints_are_documented_in_openapi() {
+        JsonNode paths = api.get("/api/docs").body().get("paths");
+
+        assertThat(paths.has("/api/orders/{orderId}/payment-attempts")).isTrue();
+        assertThat(paths.has("/api/payment-attempts/{attemptId}")).isTrue();
+        assertThat(paths.has("/api/payment-attempts/{attemptId}/confirm")).isTrue();
+        assertThat(paths.has("/api/orders/{orderId}/tickets")).isTrue();
+    }
+
+    // --- helpers -------------------------------------------------------------------------------
+
+    private ApiResponse startPayment(BrowserSession customer, long order) {
+        return customer.post("/api/orders/" + order + "/payment-attempts", null);
+    }
+
+    private ApiResponse confirm(BrowserSession customer, long attempt, String outcome) {
+        return customer.post("/api/payment-attempts/" + attempt + "/confirm", Map.of("outcome", outcome));
+    }
+
+    /** Holds these seats of {@link #show}, checks them out and returns the Pending Order's id. */
+    private long order(BrowserSession customer, String... labels) {
+        return checkout(customer, hold(customer, labels));
+    }
+
+    private ApiResponse acquire(BrowserSession customer, String... labels) {
+        return customer.post("/api/holds",
+                Map.of("requestId", UUID.randomUUID().toString(), "showSeatIds", showSeatIds(labels)));
+    }
+
+    private JsonNode hold(BrowserSession customer, String... labels) {
+        ApiResponse hold = acquire(customer, labels);
+        assertThat(hold.status()).as("acquiring %s", List.of(labels)).isEqualTo(201);
+        return hold.body();
+    }
+
+    private long checkout(BrowserSession customer, JsonNode hold) {
+        ApiResponse order = customer.post("/api/orders",
+                Map.of("holdId", hold.get("id").asLong(), "revision", hold.get("revision").asInt()));
+        assertThat(order.status()).as("checking out").isEqualTo(201);
+        return order.body().get("id").asLong();
+    }
+
+    private List<Boolean> available(String... labels) {
+        JsonNode seats = api.get("/api/shows/" + show).body().get("seats");
+        return List.of(labels).stream()
+                .map(label -> seats.valueStream().filter(seat -> seat.get("label").asString().equals(label))
+                        .findFirst().orElseThrow().get("available").asBoolean())
+                .toList();
+    }
+
+    /** The labels of {@link #show}'s Sold ShowSeats in seat-map order. */
+    private List<String> soldSeats() {
+        return jdbc.sql("""
+                        select st.label from show_seat ss join seat st on st.id = ss.seat_id
+                        where ss.show_id = ? and ss.status = 'SOLD' order by st.row_label, st.seat_number""")
+                .param(show).query(String.class).list();
+    }
+
+    /** The Order's attempts as "status amount", oldest first. */
+    private List<String> storedAttempts(long order) {
+        return jdbc.sql("select status, amount from payment_attempt where order_id = ? order by id").param(order)
+                .query((rs, row) -> rs.getString("status") + " " + rs.getLong("amount")).list();
+    }
+
+    private String storedOrder(long order) {
+        return jdbc.sql("select status from customer_order where id = ?").param(order).query(String.class).single();
+    }
+
+    private List<Long> showSeatIds(String... labels) {
+        return List.of(labels).stream().map(this::showSeatId).toList();
+    }
+
+    private long showSeatId(String label) {
+        return jdbc.sql("""
+                        select ss.id from show_seat ss join seat st on st.id = ss.seat_id
+                        where ss.show_id = ? and st.label = ?""")
+                .params(show, label).query(Long.class).single();
+    }
+
+    private long showId(String event, String venue) {
+        return jdbc.sql("""
+                        select s.id from show s join event e on e.id = s.event_id join venue v on v.id = s.venue_id
+                        where e.name = ? and v.name = ?""")
+                .params(event, venue).query(Long.class).single();
+    }
+}

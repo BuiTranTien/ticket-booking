@@ -56,7 +56,7 @@ Decided on 2026-11-16 in [#12](https://github.com/BuiTranTien/ticket-booking/iss
 ## Open choices
 
 - QR library for the browser: decided with "My tickets and QR display" ([#23](https://github.com/BuiTranTien/ticket-booking/issues/23)).
-- Further frontend supporting libraries: chosen when a feature first needs one, and recorded here. Routing does not need one yet: the catalogue and seat map screens ([#13](https://github.com/BuiTranTien/ticket-booking/issues/13)) use the browser History API directly (`frontend/src/navigation.ts`). Sign-in ([#14](https://github.com/BuiTranTien/ticket-booking/issues/14)) and the Order screen ([#18](https://github.com/BuiTranTien/ticket-booking/issues/18)) added screens without needing one either. Reconsider a routing library when screens need nested layouts or route guards.
+- Further frontend supporting libraries: chosen when a feature first needs one, and recorded here. Routing does not need one yet: the catalogue and seat map screens ([#13](https://github.com/BuiTranTien/ticket-booking/issues/13)) use the browser History API directly (`frontend/src/navigation.ts`). Sign-in ([#14](https://github.com/BuiTranTien/ticket-booking/issues/14)), the Order screen ([#18](https://github.com/BuiTranTien/ticket-booking/issues/18)) and the payment and Tickets screens ([#19](https://github.com/BuiTranTien/ticket-booking/issues/19)) added screens without needing one either. Reconsider a routing library when screens need nested layouts or route guards.
 
 Use this stack when implementing. Resolve open choices explicitly and record the result here. Discuss replacement of an agreed technology with the user before making the change. Absence of application configuration does not mean the stack is undecided.
 

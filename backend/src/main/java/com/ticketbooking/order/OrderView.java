@@ -12,10 +12,10 @@ import java.util.List;
  * counts down from {@code deadline - serverTime}, so a wrong clock on the Customer's device does
  * not matter. The deadline is always the one of the Hold the Order was checked out from.
  */
-record OrderView(long id, OrderStatus status, Instant deadline, Instant serverTime, ShowRef show,
+public record OrderView(long id, OrderStatus status, Instant deadline, Instant serverTime, ShowRef show,
                  List<OrderedSeat> seats, long total) {
 
-    enum OrderStatus {
+    public enum OrderStatus {
         PENDING,
         PAID,
         EXPIRED,
@@ -23,11 +23,11 @@ record OrderView(long id, OrderStatus status, Instant deadline, Instant serverTi
     }
 
     /** The Show the Order is for. */
-    record ShowRef(long id, String eventName, String venueName, String venueTimeZone, Instant startsAt,
+    public record ShowRef(long id, String eventName, String venueName, String venueTimeZone, Instant startsAt,
                    Instant endsAt) {
     }
 
     /** One ShowSeat of the Order with its seat label, category and locked price in whole dong. */
-    record OrderedSeat(long id, String label, SeatCategory category, long price) {
+    public record OrderedSeat(long id, String label, SeatCategory category, long price) {
     }
 }

@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  confirmPayment,
+  fetchPaymentAttempt,
+  NotFoundError,
+  type PaymentAttempt,
+  type PaymentOutcome,
+} from './api'
+import { useAuth } from './auth'
+import { Countdown, SeatList, Total } from './BookingSummary'
+import { formatShowTime } from './format'
+import { announceReservationChange, onChangedElsewhere } from './holds'
+import { navigate, onLinkClick, orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './navigation'
+import { errorMessage, useRemote } from './useRemote'
+
+/**
+ * The mock gateway: the Customer pays an Order's full locked total by choosing success or failure.
+ * The attempt is shown as the server reports it, so a reload or a lost answer shows its real state.
+ * Success leads straight to the Tickets just issued.
+ */
+export function PaymentPage({ attemptId }: { attemptId: number }) {
+  const auth = useAuth()
+  if (auth.status !== 'signedIn') {
+    const signIn = signInPath(paymentPath(attemptId))
+    return (
+      <p>
+        <a href={signIn} onClick={onLinkClick(signIn)}>
+          Sign in
+        </a>{' '}
+        to continue your payment.
+      </p>
+    )
+  }
+  return <SignedInPayment attemptId={attemptId} />
+}
+
+function SignedInPayment({ attemptId }: { attemptId: number }) {
+  const load = useCallback((signal: AbortSignal) => fetchPaymentAttempt(attemptId, signal), [attemptId])
+  const [attempt, reload] = useRemote(load, attemptId)
+  // The attempt as last reported, by a fetch or by confirming it.
+  const [shown, setShown] = useState<PaymentAttempt>()
+
+  // Another tab may pay or cancel the Order meanwhile.
+  useEffect(() => onChangedElsewhere(reload), [reload])
+  useEffect(() => {
+    if (attempt.kind === 'loaded') {
+      setShown(attempt.value)
+    }
+  }, [attempt])
+
+  if (attempt.kind === 'failed') {
+    return attempt.error instanceof NotFoundError ? (
+      <p role="alert">
+        This payment does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+      </p>
+    ) : (
+      <p role="alert">
+        Could not load your payment: {errorMessage(attempt.error)}{' '}
+        <button type="button" onClick={reload}>
+          Try again
+        </button>
+      </p>
+    )
+  }
+  if (shown === undefined) {
+    return <p>Loading your payment…</p>
+  }
+  return <Gateway attempt={shown} onChanged={setShown} onReload={reload} />
+}
+
+function Gateway({
+  attempt,
+  onChanged,
+  onReload,
+}: {
+  attempt: PaymentAttempt
+  onChanged: (attempt: PaymentAttempt) => void
+  onReload: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string>()
+  const { order } = attempt
+  const back = showPath(order.show.id)
+  const tickets = orderTicketsPath(order.id)
+
+  async function confirm(outcome: PaymentOutcome) {
+    setBusy(true)
+    setMessage(undefined)
+    try {
+      const result = await confirmPayment(attempt.id, outcome)
+      announceReservationChange()
+      if (result.kind === 'settled' && result.attempt.status === 'SUCCEEDED') {
+        navigate(tickets)
+        return
+      }
+      if (result.kind !== 'settled') {
+        setMessage(result.message)
+      }
+      onChanged(result.attempt)
+    } catch (error) {
+      // The answer was lost, so the outcome may or may not be recorded: show the attempt as it is now.
+      setMessage(`Could not confirm the payment: ${errorMessage(error)}. It is shown as it is now.`)
+      onReload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** The countdown reached zero: ask the server, whose clock decides. */
+  const countdownEnded = useCallback(() => onReload(), [onReload])
+
+  return (
+    <>
+      <a href={orderPath(order.id)} onClick={onLinkClick(orderPath(order.id))}>
+        ← Your Order
+      </a>
+      <h1>Mock payment gateway</h1>
+      <p className="show-meta">
+        {order.show.eventName} · {order.show.venueName} ·{' '}
+        {formatShowTime(order.show.startsAt, order.show.endsAt, order.show.venueTimeZone)}
+      </p>
+
+      <section className="selection" aria-live="polite">
+        {message && (
+          <p role="alert" className="hold-message">
+            {message}
+          </p>
+        )}
+        {attempt.status === 'OPEN' && order.status === 'PENDING' && (
+          <p className="countdown">
+            Pay before your seats are released in <Countdown of={order} onExpired={countdownEnded} />
+          </p>
+        )}
+        {attempt.status === 'SUCCEEDED' && (
+          <p role="status" className="hold-message">
+            This payment succeeded.{' '}
+            <a href={tickets} onClick={onLinkClick(tickets)}>
+              See your Tickets
+            </a>
+          </p>
+        )}
+        {attempt.status === 'FAILED' && (
+          <p role="alert" className="hold-message">
+            This payment failed. Nothing was charged and your seats stay reserved until the deadline.{' '}
+            <a href={orderPath(order.id)} onClick={onLinkClick(orderPath(order.id))}>
+              Back to your Order
+            </a>
+          </p>
+        )}
+        {attempt.status === 'REJECTED' && (
+          <p role="alert" className="hold-message">
+            {order.status === 'CANCELLED'
+              ? 'This payment was not accepted because the Order was cancelled.'
+              : 'This payment was not accepted because the Order expired at its deadline.'}{' '}
+            <a href={back} onClick={onLinkClick(back)}>
+              Select seats again
+            </a>
+          </p>
+        )}
+
+        <h2>Seats</h2>
+        <SeatList seats={order.seats} />
+        <Total count={order.seats.length} amount={attempt.amount} />
+
+        {attempt.status === 'OPEN' && order.status === 'PENDING' && (
+          <>
+            <p className="hint">This is a demo gateway: no card details are needed. Choose the outcome of the payment.</p>
+            <div className="actions">
+              <button type="button" className="primary" disabled={busy} onClick={() => void confirm('SUCCESS')}>
+                Payment succeeds
+              </button>
+              <button type="button" disabled={busy} onClick={() => void confirm('FAILURE')}>
+                Payment fails
+              </button>
+            </div>
+          </>
+        )}
+        <button type="button" className="link" onClick={onReload}>
+          Refresh
+        </button>
+      </section>
+    </>
+  )
+}

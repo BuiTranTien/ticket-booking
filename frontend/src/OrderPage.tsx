@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { cancelOrder, fetchOrder, NotFoundError, type Order } from './api'
+import { cancelOrder, fetchOrder, NotFoundError, startPayment, type Order } from './api'
 import { useAuth } from './auth'
 import { Countdown, SeatList, Total } from './BookingSummary'
-import { formatShowTime } from './format'
+import { formatShowTime, formatVnd } from './format'
 import { announceReservationChange, onChangedElsewhere } from './holds'
-import { onLinkClick, orderPath, showPath, signInPath } from './navigation'
+import { navigate, onLinkClick, orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './navigation'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -74,6 +74,26 @@ function OrderDetails({
   const [message, setMessage] = useState<string>()
   const back = showPath(order.show.id)
 
+  async function pay() {
+    setBusy(true)
+    setMessage(undefined)
+    try {
+      const started = await startPayment(order.id)
+      if (started.kind === 'started') {
+        navigate(paymentPath(started.attempt.id))
+        return
+      }
+      setMessage(started.message)
+      onChanged(started.order)
+    } catch (error) {
+      // Starting again is safe: the server returns the attempt already open for this Order.
+      setMessage(`Could not start the payment: ${errorMessage(error)}. Please try again.`)
+      onReload()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function cancel() {
     setBusy(true)
     setMessage(undefined)
@@ -130,7 +150,14 @@ function OrderDetails({
             </a>
           </p>
         )}
-        {order.status === 'PAID' && <p role="status">This Order is paid.</p>}
+        {order.status === 'PAID' && (
+          <p role="status" className="hold-message">
+            This Order is paid.{' '}
+            <a href={orderTicketsPath(order.id)} onClick={onLinkClick(orderTicketsPath(order.id))}>
+              See your Tickets
+            </a>
+          </p>
+        )}
 
         <h2>Seats</h2>
         <SeatList seats={order.seats} />
@@ -143,8 +170,11 @@ function OrderDetails({
               zero, the seats are released. To choose different seats, cancel the Order and hold them again.
             </p>
             <div className="actions">
+              <button type="button" className="primary" disabled={busy} onClick={() => void pay()}>
+                Pay {formatVnd(order.total)}
+              </button>
               <button type="button" disabled={busy} onClick={() => void cancel()}>
-                {busy ? 'Cancelling…' : 'Cancel Order'}
+                Cancel Order
               </button>
             </div>
           </>
