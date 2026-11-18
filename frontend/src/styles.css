@@ -412,3 +412,8 @@ button.primary:disabled {
 .actions button.primary {
   margin-top: 0;
 }
+
+.ticket-reference {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.05em;
+}

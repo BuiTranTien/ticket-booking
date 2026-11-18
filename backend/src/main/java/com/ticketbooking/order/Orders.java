@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * locks are held.
  */
 @Component
-class Orders {
+public class Orders {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transaction;
@@ -129,7 +129,7 @@ class Orders {
     }
 
     /** The Customer's own Order in its current state; empty for another Customer's Order or an unknown id. */
-    Optional<OrderView> find(long customer, long order) {
+    public Optional<OrderView> find(long customer, long order) {
         return view(customer, order, now());
     }
 

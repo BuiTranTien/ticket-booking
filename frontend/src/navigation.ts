@@ -8,6 +8,8 @@ export type Route =
   | { screen: 'catalogue' }
   | { screen: 'show'; showId: number }
   | { screen: 'order'; orderId: number }
+  | { screen: 'payment'; attemptId: number }
+  | { screen: 'tickets'; orderId: number }
   | { screen: 'signIn' }
   | { screen: 'notFound' }
 
@@ -26,6 +28,14 @@ export function parseRoute(path: string): Route {
   if (order) {
     return { screen: 'order', orderId: Number(order[1]) }
   }
+  const tickets = /^\/orders\/(\d+)\/tickets\/?$/.exec(path)
+  if (tickets) {
+    return { screen: 'tickets', orderId: Number(tickets[1]) }
+  }
+  const payment = /^\/payments\/(\d+)\/?$/.exec(path)
+  if (payment) {
+    return { screen: 'payment', attemptId: Number(payment[1]) }
+  }
   return { screen: 'notFound' }
 }
 
@@ -35,6 +45,16 @@ export function showPath(showId: number): string {
 
 export function orderPath(orderId: number): string {
   return `/orders/${orderId}`
+}
+
+/** The mock gateway screen for one Payment Attempt. */
+export function paymentPath(attemptId: number): string {
+  return `/payments/${attemptId}`
+}
+
+/** The Tickets issued for a Paid Order. */
+export function orderTicketsPath(orderId: number): string {
+  return `/orders/${orderId}/tickets`
 }
 
 /** The sign-in screen, returning to `next` (an in-app path) afterwards. */

@@ -32,6 +32,8 @@ The Customer can change a Hold's seats, remove one of them, or move the Hold to 
 
 Checking out turns the Hold into a Pending Order with the same seats and deadline and the prices and total locked; checking out again returns the same Order. Until it is paid, cancelled or expired, the Pending Order is the Customer's one reservation, so no other seats can be held. Its screen (`/orders/{id}`) shows the countdown after any reload, and cancelling the Order releases its seats at once.
 
+Paying an Order goes through a mock gateway (`/payments/{id}`) that asks only whether the payment succeeds or fails; no card details are involved. Success makes the Order Paid and its seats Sold for good, issues one Ticket per seat with a short Ticket reference, frees the Customer's reservation slot and lands on the Tickets just issued (`/orders/{id}/tickets`).
+
 ## Develop
 
 Backend (Java 21; tests start PostgreSQL through Testcontainers, so Docker must be running):

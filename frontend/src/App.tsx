@@ -3,8 +3,10 @@ import { currentEmail, logOut, restoreSession, useAuth } from './auth'
 import { CataloguePage } from './CataloguePage'
 import { currentPath, onLinkClick, signInPath, useRoute, type Route } from './navigation'
 import { OrderPage } from './OrderPage'
+import { PaymentPage } from './PaymentPage'
 import { ShowPage } from './ShowPage'
 import { SignInPage } from './SignInPage'
+import { TicketsPage } from './TicketsPage'
 
 export function App() {
   const route = useRoute()
@@ -41,6 +43,8 @@ export function App() {
           {/* Keyed by Show so a different Show starts with its own selection. */}
           {route.screen === 'show' && <ShowPage key={route.showId} showId={route.showId} />}
           {route.screen === 'order' && <OrderPage key={route.orderId} orderId={route.orderId} />}
+          {route.screen === 'payment' && <PaymentPage key={route.attemptId} attemptId={route.attemptId} />}
+          {route.screen === 'tickets' && <TicketsPage key={route.orderId} orderId={route.orderId} />}
           {route.screen === 'signIn' && <SignInPage />}
           {route.screen === 'notFound' && (
             <p role="alert">

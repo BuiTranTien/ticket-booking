@@ -321,3 +321,107 @@ export async function cancelOrder(orderId: number): Promise<Order> {
   const response = await authorizedFetch(`/api/orders/${orderId}/cancel`, { method: 'POST' })
   return response.ok ? withClockOffset(await response.json()) : failure(response)
 }
+
+// --- Payment Attempts and Tickets (ADR 0005): private to the signed-in Customer -------------
+
+/** `REJECTED`: the outcome arrived after the Order had expired or been cancelled, so nothing was paid. */
+export type AttemptStatus = 'OPEN' | 'SUCCEEDED' | 'FAILED' | 'REJECTED'
+
+/** A Ticket as listed: the seat it proves and its short reference. The secret Ticket code is never listed. */
+export interface Ticket {
+  id: number
+  reference: string
+  showSeatId: number
+  seatLabel: string
+  category: SeatCategory
+  issuedAt: string
+}
+
+/**
+ * One try to pay an Order's full locked total, with its Order as it is now and, once it has
+ * succeeded, the Tickets it issued.
+ */
+export interface PaymentAttempt {
+  id: number
+  status: AttemptStatus
+  amount: number
+  order: Order
+  tickets: Ticket[]
+}
+
+function attemptWithClockOffset(body: Omit<PaymentAttempt, 'order'> & { order: Omit<Order, 'clockOffsetMs'> }): PaymentAttempt {
+  return { ...body, order: withClockOffset(body.order) }
+}
+
+export type PaymentStart =
+  /** A new attempt, or the one already open for the Order. */
+  | { kind: 'started'; attempt: PaymentAttempt }
+  /** The Order is paid, expired or cancelled, as `order` shows; no attempt was created. */
+  | { kind: 'orderEnded'; message: string; order: Order }
+
+/** Starts paying an Order. Safe to retry: while an attempt is open, the server returns that one. */
+export async function startPayment(orderId: number): Promise<PaymentStart> {
+  const response = await authorizedFetch(`/api/orders/${orderId}/payment-attempts`, { method: 'POST' })
+  if (response.status === 201 || response.status === 200) {
+    return { kind: 'started', attempt: attemptWithClockOffset(await response.json()) }
+  }
+  if (response.status === 409) {
+    const body = await response.json()
+    if (body.reason === 'ORDER_NOT_PENDING') {
+      return { kind: 'orderEnded', message: body.message, order: withClockOffset(body.order) }
+    }
+  }
+  return failure(response)
+}
+
+export async function fetchPaymentAttempt(attemptId: number, signal?: AbortSignal): Promise<PaymentAttempt> {
+  const response = await authorizedFetch(`/api/payment-attempts/${attemptId}`, { signal })
+  return response.ok ? attemptWithClockOffset(await response.json()) : failure(response)
+}
+
+export type PaymentOutcome = 'SUCCESS' | 'FAILURE'
+
+export type Confirmation =
+  /** The outcome was recorded, or had already been recorded by an earlier identical confirmation. */
+  | { kind: 'settled'; attempt: PaymentAttempt }
+  /** The Order had expired or been cancelled, so nothing was paid; `attempt` is now Rejected. */
+  | { kind: 'rejected'; message: string; attempt: PaymentAttempt }
+  /** The attempt had already been settled with the other outcome, which stands. */
+  | { kind: 'conflict'; message: string; attempt: PaymentAttempt }
+
+/** The mock gateway: confirms an attempt with the outcome the Customer chose. Safe to repeat. */
+export async function confirmPayment(attemptId: number, outcome: PaymentOutcome): Promise<Confirmation> {
+  const response = await authorizedFetch(`/api/payment-attempts/${attemptId}/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ outcome }),
+  })
+  if (response.ok) {
+    return { kind: 'settled', attempt: attemptWithClockOffset(await response.json()) }
+  }
+  if (response.status === 409) {
+    const body = await response.json()
+    switch (body.reason) {
+      case 'PAYMENT_REJECTED':
+        return { kind: 'rejected', message: body.message, attempt: attemptWithClockOffset(body.attempt) }
+      case 'OUTCOME_CONFLICT':
+        return { kind: 'conflict', message: body.message, attempt: attemptWithClockOffset(body.attempt) }
+    }
+  }
+  return failure(response)
+}
+
+/** An Order with the Tickets issued when it was paid (none unless it is Paid). */
+export interface OrderTickets {
+  order: Order
+  tickets: Ticket[]
+}
+
+export async function fetchOrderTickets(orderId: number, signal?: AbortSignal): Promise<OrderTickets> {
+  const response = await authorizedFetch(`/api/orders/${orderId}/tickets`, { signal })
+  if (!response.ok) {
+    return failure(response)
+  }
+  const body = await response.json()
+  return { order: withClockOffset(body.order), tickets: body.tickets }
+}
