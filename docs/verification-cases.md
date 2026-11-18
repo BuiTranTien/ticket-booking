@@ -40,7 +40,7 @@ Decided on 2026-11-15 for [#8](https://github.com/BuiTranTien/ticket-booking/iss
 
 | ID | Case | Expected |
 |---|---|---|
-| R-01 | The same outcome is confirmed again sequentially | The response is indistinguishable from the first. There is exactly one Ticket per ShowSeat. |
+| R-01 | The same outcome is confirmed again sequentially | The response is indistinguishable from the first, apart from the Order's server time, which is always the time of the response (like the `Date` header). There is exactly one Ticket per ShowSeat. |
 | R-02 | 10 threads confirm the same attempt at once | Exactly one Ticket per ShowSeat. The unique constraint is never violated. |
 | R-03 | A different outcome is sent for an already recorded attempt | A conflict that returns the recorded result and changes nothing. |
 | R-04 | A repeat arrives after the deadline for an attempt that already succeeded | Still Paid. The deadline is not re-checked. |
