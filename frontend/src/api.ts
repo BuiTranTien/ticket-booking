@@ -78,7 +78,8 @@ export function fetchShow(showId: number, signal?: AbortSignal): Promise<ShowDet
 
 // --- Holds (ADR 0003): private to the signed-in Customer -------------------------------------
 
-export type HoldStatus = 'ACTIVE' | 'CANCELLED' | 'EXPIRED'
+/** `CHECKED_OUT`: the Hold became a Pending Order (`orderId`), which now holds its reservation. */
+export type HoldStatus = 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'CHECKED_OUT'
 
 export interface HeldSeat {
   id: number
@@ -100,6 +101,8 @@ export interface Hold {
   serverTime: string
   show: { id: number; eventName: string; venueName: string; venueTimeZone: string; startsAt: string; endsAt: string }
   seats: HeldSeat[]
+  /** The Order the Hold was checked out into, or `null` if it has not been checked out. */
+  orderId: number | null
   /** How far the server's clock is ahead of this browser's, so countdowns follow server time. */
   clockOffsetMs: number
 }
@@ -110,6 +113,8 @@ export type Acquisition =
   | { kind: 'retried'; hold: Hold }
   | { kind: 'seatsUnavailable'; message: string; seats: { id: number; label: string }[] }
   | { kind: 'holdExists'; message: string; hold: Hold }
+  /** The Customer's one reservation is already this Pending Order. */
+  | { kind: 'orderPending'; message: string; orderId: number }
   /** The Show has started, past its Sales Cutoff; nothing was reserved. */
   | { kind: 'salesClosed'; message: string }
   | { kind: 'rejected'; message: string }
@@ -117,7 +122,7 @@ export type Acquisition =
 /** The server answered, but not with what the screen asked for. */
 export class UnexpectedResponseError extends Error {}
 
-function withClockOffset(body: Omit<Hold, 'clockOffsetMs'>): Hold {
+function withClockOffset<T extends { serverTime: string }>(body: T): T & { clockOffsetMs: number } {
   return { ...body, clockOffsetMs: Date.parse(body.serverTime) - Date.now() }
 }
 
@@ -146,6 +151,8 @@ export async function acquireHold(requestId: string, showSeatIds: number[]): Pro
     switch (body.reason) {
       case 'HOLD_EXISTS':
         return { kind: 'holdExists', message: body.message, hold: withClockOffset(body.hold) }
+      case 'ORDER_PENDING':
+        return { kind: 'orderPending', message: body.message, orderId: body.orderId }
       case 'SALES_CLOSED':
         return { kind: 'salesClosed', message: body.message }
       case 'SEATS_UNAVAILABLE':
@@ -178,7 +185,7 @@ export type Replacement =
   | { kind: 'seatsUnavailable'; message: string; seats: { id: number; label: string }[] }
   /** The Hold changed in another tab or device since `revision`; `hold` is how it is now. */
   | { kind: 'stale'; message: string; hold: Hold }
-  /** The Hold is cancelled or expired, as `hold` shows, and can no longer change. */
+  /** The Hold is cancelled, expired or checked out, as `hold` shows, and can no longer change. */
   | { kind: 'ended'; message: string; hold: Hold }
   /** The new seats are for a Show that has started, past its Sales Cutoff; the Hold was not changed. */
   | { kind: 'salesClosed'; message: string }
@@ -239,4 +246,78 @@ export async function cancelHold(holdId: number, revision: number): Promise<Canc
     }
   }
   return failure(response)
+}
+
+// --- Orders (ADR 0004): private to the signed-in Customer ------------------------------------
+
+export type OrderStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED'
+
+/**
+ * An Order as its owner sees it, with per-seat prices and total locked when it was created.
+ * `status` is judged by the server's clock at `serverTime`; the deadline is the Hold's own.
+ */
+export interface Order {
+  id: number
+  status: OrderStatus
+  deadline: string
+  serverTime: string
+  show: Hold['show']
+  seats: HeldSeat[]
+  total: number
+  /** How far the server's clock is ahead of this browser's, so countdowns follow server time. */
+  clockOffsetMs: number
+}
+
+export type Checkout =
+  | { kind: 'created'; order: Order }
+  /** The Hold had already been checked out into this Order, shown as it is now. */
+  | { kind: 'retried'; order: Order }
+  /** The Hold changed in another tab or device since `revision`; `hold` is how it is now. */
+  | { kind: 'stale'; message: string; hold: Hold }
+  /** The Hold is cancelled or expired, as `hold` shows; no Order was created. */
+  | { kind: 'ended'; message: string; hold: Hold }
+
+/**
+ * Checks out the Hold the Customer saw at `revision` into a Pending Order with the same seats and
+ * deadline. Safe to retry after a lost response: a Hold creates at most one Order.
+ */
+export async function checkoutHold(holdId: number, revision: number): Promise<Checkout> {
+  const response = await authorizedFetch('/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ holdId, revision }),
+  })
+  if (response.status === 201 || response.status === 200) {
+    return { kind: response.status === 201 ? 'created' : 'retried', order: withClockOffset(await response.json()) }
+  }
+  if (response.status === 409) {
+    const body = await response.json()
+    switch (body.reason) {
+      case 'STALE_HOLD':
+        return { kind: 'stale', message: body.message, hold: withClockOffset(body.hold) }
+      case 'HOLD_NOT_ACTIVE':
+        return { kind: 'ended', message: body.message, hold: withClockOffset(body.hold) }
+    }
+  }
+  return failure(response)
+}
+
+export async function fetchOrder(orderId: number, signal?: AbortSignal): Promise<Order> {
+  const response = await authorizedFetch(`/api/orders/${orderId}`, { signal })
+  return response.ok ? withClockOffset(await response.json()) : failure(response)
+}
+
+/** The signed-in Customer's Pending Order before its deadline, or `null` if they have none. */
+export async function fetchCurrentOrder(signal?: AbortSignal): Promise<Order | null> {
+  const response = await authorizedFetch('/api/orders/current', { signal })
+  if (response.status === 204) {
+    return null
+  }
+  return response.ok ? withClockOffset(await response.json()) : failure(response)
+}
+
+/** Cancels a Pending Order, releasing its seats; an Order that has already ended comes back unchanged. */
+export async function cancelOrder(orderId: number): Promise<Order> {
+  const response = await authorizedFetch(`/api/orders/${orderId}/cancel`, { method: 'POST' })
+  return response.ok ? withClockOffset(await response.json()) : failure(response)
 }

@@ -8,10 +8,13 @@ import type { Remote } from './useRemote'
  * browser is announced through localStorage so this tab fetches it again too.
  */
 
-/** Written to localStorage so other tabs notice a Hold acquired or cancelled here. */
+/**
+ * Written to localStorage so other tabs notice a reservation change made here: a Hold acquired,
+ * changed or cancelled, checked out into an Order, or an Order cancelled.
+ */
 const CHANGED_KEY = 'hold-changed'
 
-export function announceHoldChange(): void {
+export function announceReservationChange(): void {
   try {
     localStorage.setItem(CHANGED_KEY, String(Date.now()))
   } catch {
@@ -28,9 +31,9 @@ export interface CurrentHold {
 
 /**
  * The current Hold while `enabled` (a Customer is signed in). Reloading keeps showing the previous
- * value until the answer arrives. `onChangedElsewhere` runs after another tab announced a change.
+ * value until the answer arrives. `changedElsewhere` runs after another tab announced a change.
  */
-export function useCurrentHold(enabled: boolean, onChangedElsewhere: () => void): CurrentHold {
+export function useCurrentHold(enabled: boolean, changedElsewhere: () => void): CurrentHold {
   const [state, setState] = useState<Remote<Hold | null>>(enabled ? { kind: 'loading' } : NONE)
   const [attempt, setAttempt] = useState(0)
 
@@ -53,36 +56,51 @@ export function useCurrentHold(enabled: boolean, onChangedElsewhere: () => void)
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
   const set = useCallback((hold: Hold | null) => setState({ kind: 'loaded', value: hold }), [])
 
-  useEffect(() => {
-    const changed = (event: StorageEvent) => {
-      if (event.key === CHANGED_KEY) {
+  useEffect(
+    () =>
+      onChangedElsewhere(() => {
         reload()
-        onChangedElsewhere()
-      }
-    }
-    window.addEventListener('storage', changed)
-    return () => window.removeEventListener('storage', changed)
-  }, [reload, onChangedElsewhere])
+        changedElsewhere()
+      }),
+    [reload, changedElsewhere],
+  )
 
   return { state, reload, set }
 }
 
 const NONE: Remote<Hold | null> = { kind: 'loaded', value: null }
 
+/** Runs `listener` whenever another tab of this browser announces a reservation change; returns the unsubscribe. */
+export function onChangedElsewhere(listener: () => void): () => void {
+  const changed = (event: StorageEvent) => {
+    if (event.key === CHANGED_KEY) {
+      listener()
+    }
+  }
+  window.addEventListener('storage', changed)
+  return () => window.removeEventListener('storage', changed)
+}
+
+/** Anything with a server-side deadline: a Hold or an Order. */
+export interface Timed {
+  deadline: string
+  clockOffsetMs: number
+}
+
 /**
- * Milliseconds left until the Hold's deadline by the server's clock, updated every quarter
- * second; never below zero.
+ * Milliseconds left until a Hold's or Order's deadline by the server's clock, updated every
+ * quarter second; never below zero.
  */
-export function useRemaining(hold: Hold): number {
-  const remaining = () => Math.max(0, Date.parse(hold.deadline) - (Date.now() + hold.clockOffsetMs))
+export function useRemaining(timed: Timed): number {
+  const remaining = () => Math.max(0, Date.parse(timed.deadline) - (Date.now() + timed.clockOffsetMs))
   const [left, setLeft] = useState(remaining)
 
   useEffect(() => {
     setLeft(remaining())
     const timer = window.setInterval(() => setLeft(remaining()), 250)
     return () => window.clearInterval(timer)
-    // `remaining` depends only on the Hold.
-  }, [hold])
+    // `remaining` depends only on the Hold or Order.
+  }, [timed])
 
   return left
 }

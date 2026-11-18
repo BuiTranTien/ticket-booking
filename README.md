@@ -30,6 +30,8 @@ A signed-in Customer can hold up to six seats of one Show for five minutes, set 
 
 The Customer can change a Hold's seats, remove one of them, or move the Hold to another Show; the new seats are held and the old ones released together, and the deadline never changes. A change made from a tab that still shows an older version of the Hold is rejected, and that tab then shows the Hold as it is now.
 
+Checking out turns the Hold into a Pending Order with the same seats and deadline and the prices and total locked; checking out again returns the same Order. Until it is paid, cancelled or expired, the Pending Order is the Customer's one reservation, so no other seats can be held. Its screen (`/orders/{id}`) shows the countdown after any reload, and cancelling the Order releases its seats at once.
+
 ## Develop
 
 Backend (Java 21; tests start PostgreSQL through Testcontainers, so Docker must be running):

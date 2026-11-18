@@ -26,7 +26,7 @@ A physical seat within a Venue, identified by a seat label and category. The sam
 A seat for a particular Show, corresponding to one physical Seat at that Show's Venue. Its availability and price belong to that Show.
 
 **Hold**:
-A Customer-owned temporary reservation of a group of ShowSeats for one Show, with a shared expiry deadline.
+A Customer-owned temporary reservation of a group of ShowSeats for one Show, with a shared expiry deadline. Checking out a Hold turns it into a Pending Order; from then on the Hold is checked out for good and its reservation belongs to that Order.
 
 **Sales Cutoff**:
 The moment a Show starts. From then on no new Hold can be acquired for that Show, and no existing Hold can be replaced with a selection in a Show that has started. A Hold or Pending Order that already exists keeps its own deadline and can still proceed to checkout and payment.
