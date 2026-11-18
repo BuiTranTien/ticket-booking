@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.ticketbooking.support.ApiClient.ApiResponse;
 import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.IntegrationTest;
+import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.Race;
 import com.ticketbooking.support.Race.Outcomes;
 import com.ticketbooking.support.TestCustomers;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,10 +21,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Payment under concurrency (case R-07, ADR 0005): a cancellation and a success confirmation of
- * the same Order are serialised by its row lock, so exactly one wins. {@value Race#THREADS} requests are released together,
- * {@value Race#REPETITIONS} times on fresh data, with the shared SQL invariants checked after each
- * repetition. Only outcomes are asserted, never who won.
+ * Payment under concurrency (ADR 0005). A confirmation reads the Clock only once it holds the
+ * Order's row lock and its ShowSeat locks, so it is serialised with a cancellation (case R-07) and
+ * with whatever happens at the deadline (case E-05): the first to lock wins.
+ * {@value Race#THREADS} requests are released together, {@value Race#REPETITIONS} times on fresh
+ * data, with the shared SQL invariants checked after each repetition. Only outcomes are asserted,
+ * never who won.
  */
 @IntegrationTest
 class PaymentRaceTest {
@@ -34,6 +39,12 @@ class PaymentRaceTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    MutableClock clock;
+
+    /** Every Hold acquired at the default instant of the test Clock ends five minutes later. */
+    private static final Instant DEADLINE = MutableClock.DEFAULT_INSTANT.plus(Duration.ofMinutes(5));
 
     @Test
     void r07_a_cancellation_racing_a_success_confirmation_has_exactly_one_winner() {
@@ -88,6 +99,72 @@ class PaymentRaceTest {
                     assertThat(response.body().get("order").get("status").asString()).isEqualTo("CANCELLED");
                     assertThat(response.body().get("attempt").get("status").asString()).isEqualTo("REJECTED");
                 });
+            }
+        });
+    }
+
+    @Test
+    void e05_a_confirmation_racing_the_moment_of_expiry_ends_paid_with_its_tickets_or_expired_with_none() {
+        race.repeat(repetition -> {
+            BrowserSession customer = newCustomer();
+            List<BrowserSession> others = IntStream.range(0, 5).mapToObj(i -> newCustomer()).toList();
+            long order = order(customer, "A1", "A2");
+            long attempt = customer.post("/api/orders/" + order + "/payment-attempts", null).body().get("id").asLong();
+            List<Long> seats = List.of(showSeatId("A1"), showSeatId("A2"));
+            clock.set(DEADLINE.minusMillis(1));
+
+            // Contender 0 is the deadline arriving; 1 to 4 confirm success; 5 to 9 are other
+            // Customers who want the same seats the moment they are free. Moving the Clock is far
+            // quicker than a request, so contender 0 first makes 0 to 3 requests of its own,
+            // varying by repetition, so the deadline lands before, among and after the confirmations.
+            // How the repetitions split between Paid and Expired depends on the machine; neither
+            // branch is required, and both assert only outcomes and the SQL invariants.
+            Outcomes<ApiResponse> outcomes = repetition.run(i -> {
+                if (i == 0) {
+                    for (int request = 0; request < repetition.number() % 4; request++) {
+                        customer.get("/api/orders/" + order);
+                    }
+                    clock.set(DEADLINE);
+                    return null;
+                }
+                return i < 5
+                        ? customer.post("/api/payment-attempts/" + attempt + "/confirm", Map.of("outcome", "SUCCESS"))
+                        : others.get(i - 5).post("/api/holds",
+                                Map.of("requestId", UUID.randomUUID().toString(), "showSeatIds", seats));
+            });
+
+            assertThat(outcomes.failures()).isEmpty();
+            List<ApiResponse> confirmations = outcomes.successes().subList(1, 5);
+            List<ApiResponse> acquisitions = outcomes.successes().subList(5, Race.THREADS);
+            String attemptStatus = jdbc.sql("select status from payment_attempt where id = ?").param(attempt)
+                    .query(String.class).single();
+            long tickets = jdbc.sql("select count(*) from ticket where order_id = ?").param(order)
+                    .query(Long.class).single();
+            long sold = jdbc.sql("select count(*) from show_seat where id = any(?) and status = 'SOLD'")
+                    .param(seats.toArray(Long[]::new)).query(Long.class).single();
+            String orderStatus = customer.get("/api/orders/" + order).body().get("status").asString();
+            assertThat(orderStatus).isIn("PAID", "EXPIRED");
+            if (orderStatus.equals("PAID")) {
+                assertThat(attemptStatus).isEqualTo("SUCCEEDED");
+                assertThat(tickets).isEqualTo(2);
+                assertThat(sold).isEqualTo(2);
+                assertThat(confirmations).allSatisfy(response -> {
+                    assertThat(response.status()).isEqualTo(200);
+                    assertThat(response.body().get("status").asString()).isEqualTo("SUCCEEDED");
+                });
+                assertThat(acquisitions).extracting(ApiResponse::status).as("the seats are Sold").containsOnly(409);
+            } else {
+                assertThat(attemptStatus).isEqualTo("REJECTED");
+                assertThat(tickets).as("never a mixture").isZero();
+                assertThat(sold).isZero();
+                assertThat(confirmations).allSatisfy(response -> {
+                    assertThat(response.status()).isEqualTo(409);
+                    assertThat(response.body().get("reason").asString()).isEqualTo("PAYMENT_REJECTED");
+                    assertThat(response.body().get("order").get("status").asString()).isEqualTo("EXPIRED");
+                    assertThat(response.body().get("attempt").get("status").asString()).isEqualTo("REJECTED");
+                });
+                assertThat(acquisitions.stream().filter(response -> response.status() == 201))
+                        .as("at most one other Customer gets the released seats").hasSizeLessThanOrEqualTo(1);
             }
         });
     }

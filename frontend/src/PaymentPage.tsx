@@ -186,6 +186,9 @@ function Gateway({
           </p>
         )}
         {attempt.status === 'FAILED' && <FailedPayment order={order} />}
+        {attempt.status === 'OPEN' && (order.status === 'EXPIRED' || order.status === 'CANCELLED') && (
+          <UnpayableOrder order={order} />
+        )}
         {attempt.status === 'REJECTED' && (
           <p role="alert" className="hold-message">
             {order.status === 'CANCELLED'
@@ -229,6 +232,25 @@ function Gateway({
         </button>
       </section>
     </>
+  )
+}
+
+/**
+ * An attempt that is still open but can no longer pay its Order: the countdown reached the
+ * deadline, so the Order expired and no outcome will be accepted (ADR 0005). An Order cancelled
+ * before cancelling closed its open attempt can show the same way.
+ */
+function UnpayableOrder({ order }: { order: Order }) {
+  const back = showPath(order.show.id)
+  return (
+    <p role="alert" className="hold-message">
+      {order.status === 'EXPIRED'
+        ? 'Your Order expired at its deadline and its seats were released, so it can no longer be paid.'
+        : 'This Order was cancelled and its seats were released, so it can no longer be paid.'}{' '}
+      <a href={back} onClick={onLinkClick(back)}>
+        Select seats again
+      </a>
+    </p>
   )
 }
 
