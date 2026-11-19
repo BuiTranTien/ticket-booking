@@ -13,7 +13,15 @@ docker compose up --build
 - Browser app: http://localhost:8081
 - API documentation: http://localhost:8081/api/docs/ui (OpenAPI JSON at `/api/docs`)
 
-Reset all data by recreating the database volume: `docker compose down -v`, then start again. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
+### Browser demo
+
+[The browser demo script](docs/demo.md) shows the headline races in two windows, with SQL queries to confirm each step. It runs with the `demo` profile, which makes a Hold last one minute instead of five so expiry can be watched live:
+
+```bash
+docker compose -f compose.yaml -f compose.demo.yaml up --build
+```
+
+Reset all data by recreating the database volume: `docker compose down -v`, then start again. This restores all 200 ShowSeats and both demo accounts. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
 
 ### Demo accounts
 
@@ -26,7 +34,7 @@ Browsing needs no account. Booking actions need one of the two seeded Customers,
 
 A Session lasts seven days from signing in and survives reloads; logging out ends it at once in that browser only.
 
-A signed-in Customer can hold up to six seats of one Show for five minutes, set by `ticket-booking.hold.duration` (an ISO-8601 duration such as `PT5M`). Reloading, another tab or another device shows the same Hold and countdown, and cancelling it releases the seats at once.
+A signed-in Customer can hold up to six seats of one Show for five minutes (one minute with the `demo` profile), set by `ticket-booking.hold.duration` (an ISO-8601 duration such as `PT5M`). Reloading, another tab or another device shows the same Hold and countdown, and cancelling it releases the seats at once.
 
 The Customer can change a Hold's seats, remove one of them, or move the Hold to another Show; the new seats are held and the old ones released together, and the deadline never changes. A change made from a tab that still shows an older version of the Hold is rejected, and that tab then shows the Hold as it is now.
 

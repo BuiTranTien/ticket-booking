@@ -1,0 +1,7 @@
+# The `demo` profile, for the browser demo in docs/demo.md: start it with
+# `docker compose -f compose.yaml -f compose.demo.yaml up --build`.
+ticket-booking:
+  hold:
+    # Short enough to watch a Hold or Pending Order expire live. The agreed rule stays five minutes
+    # (application.yaml), which every other run uses.
+    duration: PT1M

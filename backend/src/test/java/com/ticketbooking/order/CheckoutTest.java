@@ -11,6 +11,7 @@ import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.OwnershipIsolation;
+import com.ticketbooking.support.SqlInvariants;
 import com.ticketbooking.support.TestCustomers;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,6 +45,9 @@ class CheckoutTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    SqlInvariants invariants;
 
     @Autowired
     JdbcClient jdbc;
@@ -192,6 +196,7 @@ class CheckoutTest {
         assertThat(rejected.body().get("hold").get("status").asString()).isEqualTo("EXPIRED");
         assertThat(orderCount(expired)).isZero();
         assertThat(available("A1")).containsExactly(true);
+        invariants.assertSatisfied();
     }
 
     @Test
@@ -258,6 +263,7 @@ class CheckoutTest {
         assertThat(available("A1", "A2")).as("no cleanup needed").containsExactly(true, true);
         assertThat(acquireIds(other, showSeatIds(show, "A1", "A2")).status()).isEqualTo(201);
         assertThat(storedOrder(id)).as("nothing touched the expired Order").isEqualTo("PENDING 500000 " + DEADLINE);
+        invariants.assertSatisfied();
     }
 
     @Test
