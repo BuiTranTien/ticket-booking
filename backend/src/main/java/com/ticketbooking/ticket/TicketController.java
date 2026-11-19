@@ -35,6 +35,18 @@ class TicketController {
         return new OrderTickets(order, tickets.ofOrder(orderId));
     }
 
+    @GetMapping("/api/tickets")
+    @Operation(summary = "My tickets: the signed-in Customer's own Tickets grouped by Show and Order, newest first, without Ticket codes")
+    MyTickets mine(@AuthenticationPrincipal SignedInCustomer customer) {
+        return tickets.ofCustomer(customer.id());
+    }
+
+    @GetMapping("/api/tickets/{ticketId}")
+    @Operation(summary = "One of the signed-in Customer's Tickets with its secret Ticket code, for the browser to draw as its QR")
+    OwnedTicket ticket(@PathVariable long ticketId, @AuthenticationPrincipal SignedInCustomer customer) {
+        return tickets.find(customer.id(), ticketId).orElseThrow(NotFound::new);
+    }
+
     /** An Order with the Tickets issued when it was paid. */
     record OrderTickets(OrderView order, List<TicketView> tickets) {
     }

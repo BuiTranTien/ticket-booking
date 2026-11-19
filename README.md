@@ -36,6 +36,8 @@ Paying an Order goes through a mock gateway (`/payments/{id}`) that asks only wh
 
 A failed payment fails only that attempt: the Order stays Pending with its seats held until the same deadline, and the gateway offers to try again, as often as the Customer likes, or to cancel the Order. Cancelling a Pending Order rejects any payment still open for it, so a success confirmed afterwards does not pay it. A Paid Order cannot be cancelled.
 
+"My tickets" (`/tickets`, linked from the header) lists the signed-in Customer's own Tickets grouped by Show and Order, newest first, each with its seat, Ticket reference, status and QR. Opening one (`/tickets/{id}`) shows its QR full screen. The browser draws the QR from the secret Ticket code, which only the owner-only Ticket API returns; lists and URLs never carry it. A Ticket is always Valid; once its Show has started it is labelled "Show has taken place" and stays openable.
+
 ## Develop
 
 Backend (Java 21; tests start PostgreSQL through Testcontainers, so Docker must be running):

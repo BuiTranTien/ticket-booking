@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { fetchOrderTickets, NotFoundError } from './api'
 import { useAuth } from './auth'
 import { categoryName, formatShowTime } from './format'
-import { onLinkClick, orderPath, orderTicketsPath, signInPath } from './navigation'
+import { myTicketsPath, onLinkClick, orderPath, orderTicketsPath, signInPath, ticketPath } from './navigation'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -70,12 +70,17 @@ function SignedInTickets({ orderId }: { orderId: number }) {
                   <span>
                     Ticket reference <strong className="ticket-reference">{ticket.reference}</strong>
                   </span>
-                  <span />
+                  <a href={ticketPath(ticket.id)} onClick={onLinkClick(ticketPath(ticket.id))}>
+                    Show QR
+                  </a>
                 </li>
               ))}
             </ul>
             <p className="hint">
-              The reference is for talking about a Ticket; it cannot be used in place of the Ticket's QR code.
+              The reference is for talking about a Ticket; it cannot be used in place of the Ticket's QR code.{' '}
+              <a href={myTicketsPath()} onClick={onLinkClick(myTicketsPath())}>
+                See all my tickets
+              </a>
             </p>
           </>
         ) : (
