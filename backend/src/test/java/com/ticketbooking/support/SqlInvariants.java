@@ -9,7 +9,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /**
  * The six shared SQL invariants from docs/verification-cases.md, checked directly against
  * PostgreSQL so corruption a response does not show is still caught. Run after every race case
- * ({@link Race} does so automatically).
+ * ({@link Race} does so automatically). Query Q4 of the browser demo (docs/demo.md) mirrors these
+ * checks for a live database; change both together.
  *
  * <p>Expiry happens at the deadline without cleanup, so whether a Hold or Pending Order is still
  * active is judged against the application {@link Clock}, exactly as the application judges it.

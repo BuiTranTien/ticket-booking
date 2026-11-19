@@ -63,6 +63,33 @@ Decided on 2026-11-15 for [#8](https://github.com/BuiTranTien/ticket-booking/iss
 
 Decided here, as handed over from #7. No new Hold can be acquired for a Show once it has started, and a Hold cannot be replaced with a selection in a Show that has started; the start time itself is already closed. A Hold or Pending Order that exists keeps its own deadline and can still go through checkout and payment. The seat map shows a started Show as closed. Seed Show start times are offsets from the first startup, always in the future, and never overlap at one Venue. The glossary defines **Sales Cutoff**; no separate ADR.
 
+## Where the cases are tested
+
+Every case above has an automated test in `backend/src/test/java/com/ticketbooking`. Many test methods start with their case's ID (for example `c01_…`); the rest, such as those in `HoldLifecycleTest` and `CustomerAccessTest`, are named after the rule they prove.
+
+| IDs | Test classes |
+|---|---|
+| C-01 to C-05 | `hold.HoldRaceTest` |
+| E-01, E-07 | `order.CheckoutTest` |
+| E-02 to E-04, E-06 | `payment.PaymentTest` |
+| E-05 | `payment.PaymentRaceTest` |
+| R-01, R-03 to R-06 | `payment.PaymentTest` |
+| R-02, R-07 | `payment.PaymentRaceTest` |
+| L-01 to L-03, L-05, L-06 | `hold.HoldLifecycleTest` |
+| L-04 | `hold.HoldReplacementTest` |
+| K-01 to K-03 | `order.CheckoutTest`; K-02 also `order.CheckoutRaceTest`, K-03 also `payment.PaymentTest` |
+| K-04 | `payment.PaymentTest` |
+| A-01, A-02 | `identity.CustomerAccessTest`; A-02 also in every owner-only resource's test, through `OwnershipIsolation` |
+| A-03 | `identity.LogoutTest` |
+| A-04 | `hold.HoldLifecycleTest` |
+| T-01, T-02 | `ticket.TicketLookupTest` |
+| T-03, T-04 | `ticket.MyTicketsTest` |
+| S-01 to S-03 | `hold.SalesCutoffTest` |
+| D-01 | `catalogue.CatalogueSeedTest` |
+| The `demo` profile | `hold.DemoProfileTest` (one minute); the default five minutes in `hold.HoldLifecycleTest` |
+
+Every concurrent case (C-01 to C-05, E-05, R-02, R-07 and K-02's races) runs through `Race`: 20 repetitions on freshly seeded data, 10 threads released by a start barrier, the SQL invariants after every repetition. The sequential headline cases (E-01 to E-04, E-06, E-07, R-01, R-03 to R-06) assert the invariants at their end.
+
 ## SQL invariants
 
 Run after every race case. Implemented by `SqlInvariants` in the backend test support.
@@ -78,7 +105,7 @@ How the checks read the data: a Hold is an active reservation while it is not ca
 
 ## Browser demo
 
-A manual script, with no end-to-end framework in the MVP. Use two browser windows signed in as the two seeded Customers (Customer 1 and Customer 2). Start with the `demo` profile, which shortens the Hold duration (for example to 45 seconds) so expiry can be watched live. The default stays 5 minutes and automated tests prove the real value through the Clock. All scenarios use Event 1 at Venue A. To reset the demo, run `docker compose down -v` and start again, which re-seeds all 200 ShowSeats and both accounts. Each step ends with SQL queries the person running the demo can use to confirm the database state.
+A manual script, with no end-to-end framework in the MVP. The step-by-step script, its SQL queries and the reset are in [demo.md](demo.md); this section is its outline. The browser app offers no outcome once an Order has expired and none after a payment has succeeded, so the script sends a late or repeated confirmation from Swagger UI in a tab of Customer 1's window. Use two browser windows signed in as the two seeded Customers (Customer 1 and Customer 2). Start with the `demo` profile, which shortens the Hold duration to one minute so expiry can be watched live. The default stays 5 minutes and automated tests prove the real value through the Clock. All scenarios use Event 1 at Venue A. To reset the demo, run `docker compose down -v` and start again, which re-seeds all 200 ShowSeats and both accounts. Each step ends with SQL queries the person running the demo can use to confirm the database state.
 
 1. **Competing Holds.** Customer 1 holds A1–A3. Customer 2 then holds A3–A5 and is rejected as a whole, told A3 is unavailable. A4 and A5 stay available.
 2. **Expiry during checkout.** Customer 1 holds A1–A2, checks out and creates a Payment Attempt, then waits past the deadline. Customer 2 holds A1–A2 successfully. Customer 1 then chooses success and is rejected with the Order Expired, no Ticket, A1–A2 not Sold and Customer 2's Hold intact.

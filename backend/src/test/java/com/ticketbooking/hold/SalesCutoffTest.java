@@ -9,6 +9,7 @@ import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
+import com.ticketbooking.support.SqlInvariants;
 import com.ticketbooking.support.TestCustomers;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,7 +24,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The Sales Cutoff (glossary): from the moment a Show starts, by the application Clock, no new
- * Hold can be acquired for it and no Hold can be replaced with a selection in it (cases S-01, S-02).
+ * Hold can be acquired for it and no Hold can be replaced with a selection in it (cases S-01, S-02),
+ * while a Pending Order that exists still pays until its own deadline (case S-03).
  */
 @IntegrationTest
 class SalesCutoffTest {
@@ -42,6 +44,9 @@ class SalesCutoffTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    SqlInvariants invariants;
 
     @Autowired
     JdbcClient jdbc;
@@ -121,6 +126,39 @@ class SalesCutoffTest {
         assertSalesClosed(rejected);
         assertUntouched(customer, changed, show, "A1");
         assertThat(available(show, "A1", "A2", "A3")).containsExactly(false, true, true);
+    }
+
+    @Test
+    void s03_a_pending_order_still_pays_after_its_show_has_started_until_its_own_deadline() {
+        BrowserSession customer = signInAt(STARTS_AT.minus(Duration.ofMinutes(2)));
+        JsonNode hold = acquire(customer, show, "A1", "A2").body();
+        Instant deadline = Instant.parse(hold.get("deadline").asString());
+        clock.set(STARTS_AT.minus(Duration.ofMinutes(1)));
+        long order = customer.post("/api/orders",
+                Map.of("holdId", hold.get("id").asLong(), "revision", hold.get("revision").asInt()))
+                .body().get("id").asLong();
+
+        clock.set(STARTS_AT);
+        ApiResponse started = customer.post("/api/orders/" + order + "/payment-attempts", null);
+        assertThat(started.status()).as("paying can start after the Show has started").isEqualTo(201);
+        long attempt = started.body().get("id").asLong();
+
+        clock.set(deadline.minusMillis(1));
+        ApiResponse paid = customer.post("/api/payment-attempts/" + attempt + "/confirm", Map.of("outcome", "SUCCESS"));
+
+        assertThat(paid.status()).as("the Sales Cutoff stops new Holds, not payment").isEqualTo(200);
+        assertThat(paid.body().get("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(paid.body().get("order").get("status").asString()).isEqualTo("PAID");
+        assertThat(paid.body().get("tickets").valueStream().map(ticket -> ticket.get("seatLabel").asString()))
+                .containsExactly("A1", "A2");
+        assertThat(jdbc.sql("select status from customer_order where id = ?").param(order).query(String.class).single())
+                .isEqualTo("PAID");
+        assertThat(jdbc.sql("""
+                        select st.label from ticket t join show_seat ss on ss.id = t.show_seat_id
+                        join seat st on st.id = ss.seat_id
+                        where t.order_id = ? and ss.status = 'SOLD' order by st.label""")
+                .param(order).query(String.class).list()).containsExactly("A1", "A2");
+        invariants.assertSatisfied();
     }
 
     @Test
