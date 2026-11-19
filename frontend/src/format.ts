@@ -1,4 +1,4 @@
-import type { SeatCategory } from './api'
+import type { SeatCategory, TicketStatus } from './api'
 
 const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 })
 
@@ -24,4 +24,11 @@ export function formatShowTime(startsAt: string, endsAt: string, venueTimeZone: 
 
 export function categoryName(category: SeatCategory): string {
   return category === 'PREMIUM' ? 'Premium' : 'Standard'
+}
+
+export function ticketStatusName(status: TicketStatus): string {
+  switch (status) {
+    case 'VALID':
+      return 'Valid'
+  }
 }

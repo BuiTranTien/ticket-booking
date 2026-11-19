@@ -345,6 +345,9 @@ export async function cancelOrder(orderId: number): Promise<OrderCancellation> {
 /** `REJECTED`: the outcome arrived after the Order had expired or been cancelled, so nothing was paid. */
 export type AttemptStatus = 'OPEN' | 'SUCCEEDED' | 'FAILED' | 'REJECTED'
 
+/** A Ticket is always Valid: the demo has no check-in, used state, transfer or refund. */
+export type TicketStatus = 'VALID'
+
 /** A Ticket as listed: the seat it proves and its short reference. The secret Ticket code is never listed. */
 export interface Ticket {
   id: number
@@ -352,6 +355,7 @@ export interface Ticket {
   showSeatId: number
   seatLabel: string
   category: SeatCategory
+  status: TicketStatus
   issuedAt: string
 }
 
@@ -442,4 +446,52 @@ export async function fetchOrderTickets(orderId: number, signal?: AbortSignal): 
   }
   const body = await response.json()
   return { order: withClockOffset(body.order), tickets: body.tickets }
+}
+
+/** The Tickets one Paid Order issued, at `paidAt`, in seat-map order. */
+export interface PaidOrderTickets {
+  id: number
+  paidAt: string
+  tickets: Ticket[]
+}
+
+/** The Customer's Tickets for one Show. `hasTakenPlace` is true from the Show's start on, by server time. */
+export interface ShowTickets {
+  show: Order['show']
+  hasTakenPlace: boolean
+  /** Newest first. */
+  orders: PaidOrderTickets[]
+}
+
+/** "My tickets": the signed-in Customer's own Tickets grouped by Show and Order, newest first, without codes. */
+export interface MyTickets {
+  serverTime: string
+  shows: ShowTickets[]
+}
+
+export async function fetchMyTickets(signal?: AbortSignal): Promise<MyTickets> {
+  const response = await authorizedFetch('/api/tickets', { signal })
+  return response.ok ? response.json() : failure(response)
+}
+
+/**
+ * One of the Customer's Tickets as its owner opens it. `code` is the secret Ticket code, the only
+ * thing its QR encodes; it is never put in a URL, logged or kept beyond the screen showing it.
+ */
+export interface OwnedTicket {
+  id: number
+  reference: string
+  code: string
+  status: TicketStatus
+  seatLabel: string
+  category: SeatCategory
+  orderId: number
+  show: Order['show']
+  hasTakenPlace: boolean
+  serverTime: string
+}
+
+export async function fetchTicket(ticketId: number, signal?: AbortSignal): Promise<OwnedTicket> {
+  const response = await authorizedFetch(`/api/tickets/${ticketId}`, { signal })
+  return response.ok ? response.json() : failure(response)
 }

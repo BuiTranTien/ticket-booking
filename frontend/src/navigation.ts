@@ -10,6 +10,8 @@ export type Route =
   | { screen: 'order'; orderId: number }
   | { screen: 'payment'; attemptId: number }
   | { screen: 'tickets'; orderId: number }
+  | { screen: 'myTickets' }
+  | { screen: 'ticket'; ticketId: number }
   | { screen: 'signIn' }
   | { screen: 'notFound' }
 
@@ -31,6 +33,13 @@ export function parseRoute(path: string): Route {
   const tickets = /^\/orders\/(\d+)\/tickets\/?$/.exec(path)
   if (tickets) {
     return { screen: 'tickets', orderId: Number(tickets[1]) }
+  }
+  if (path === '/tickets' || path === '/tickets/') {
+    return { screen: 'myTickets' }
+  }
+  const ticket = /^\/tickets\/(\d+)\/?$/.exec(path)
+  if (ticket) {
+    return { screen: 'ticket', ticketId: Number(ticket[1]) }
   }
   const payment = /^\/payments\/(\d+)\/?$/.exec(path)
   if (payment) {
@@ -55,6 +64,16 @@ export function paymentPath(attemptId: number): string {
 /** The Tickets issued for a Paid Order. */
 export function orderTicketsPath(orderId: number): string {
   return `/orders/${orderId}/tickets`
+}
+
+/** "My tickets": all of the signed-in Customer's Tickets. */
+export function myTicketsPath(): string {
+  return '/tickets'
+}
+
+/** One Ticket opened as a full-screen QR. Addressed by its id; the Ticket code is never in a URL. */
+export function ticketPath(ticketId: number): string {
+  return `/tickets/${ticketId}`
 }
 
 /** The sign-in screen, returning to `next` (an in-app path) afterwards. */
