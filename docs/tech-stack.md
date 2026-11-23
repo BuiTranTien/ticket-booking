@@ -22,6 +22,18 @@ Start with a modular monolith organized by feature. PostgreSQL is the source of 
 
 The MVP uses seeded Venues, Events, and Shows, a customer-facing browser demo, mock payment, and in-app QR tickets. Organizer tools, admin dashboards, email delivery, and public deployment are outside the first-release scope.
 
+## Post-MVP additions
+
+Agreed on 2026-11-23 for phase 1 of the [roadmap](roadmap.md): registration, Roles with Organizer and Admin tools ([ADR 0006](adr/0006-accounts-with-one-role.md), [ADR 0007](adr/0007-organizer-managed-catalogue.md)), Order history, and email. Public deployment is still out of scope. Venues and their seat layouts still come only from the seed.
+
+| Area | Technology |
+| --- | --- |
+| Email | Spring Boot mail (`spring-boot-starter-mail`) over SMTP, sent from an outbox after commit ([ADR 0008](adr/0008-order-confirmation-outbox.md)); Mailpit in Docker Compose locally and in the demo |
+| Event images | An image store behind one interface: a Docker volume served by nginx by default, Cloudinary (its Java SDK) when `CLOUDINARY_URL` is set ([ADR 0009](adr/0009-event-image-storage.md)) |
+| Frontend routing | React Router, replacing `frontend/src/navigation.ts` once Organizer and Admin screens need route guards and nested layouts |
+
+Versions are chosen when each is first added and recorded under Resolved choices.
+
 ## Deferred technologies
 
 | Technology | Planned role |
@@ -57,7 +69,7 @@ Decided on 2026-11-16 in [#12](https://github.com/BuiTranTien/ticket-booking/iss
 
 ## Open choices
 
-- Further frontend supporting libraries: chosen when a feature first needs one, and recorded here. Routing does not need one yet: the catalogue and seat map screens ([#13](https://github.com/BuiTranTien/ticket-booking/issues/13)) use the browser History API directly (`frontend/src/navigation.ts`). Sign-in ([#14](https://github.com/BuiTranTien/ticket-booking/issues/14)), the Order screen ([#18](https://github.com/BuiTranTien/ticket-booking/issues/18)), the payment and Tickets screens ([#19](https://github.com/BuiTranTien/ticket-booking/issues/19)) and "My tickets" with its full-screen QR ([#23](https://github.com/BuiTranTien/ticket-booking/issues/23)) added screens without needing one either. Reconsider a routing library when screens need nested layouts or route guards.
+- Further frontend supporting libraries: chosen when a feature first needs one, and recorded here. Routing does not need one yet: the catalogue and seat map screens ([#13](https://github.com/BuiTranTien/ticket-booking/issues/13)) use the browser History API directly (`frontend/src/navigation.ts`). Sign-in ([#14](https://github.com/BuiTranTien/ticket-booking/issues/14)), the Order screen ([#18](https://github.com/BuiTranTien/ticket-booking/issues/18)), the payment and Tickets screens ([#19](https://github.com/BuiTranTien/ticket-booking/issues/19)) and "My tickets" with its full-screen QR ([#23](https://github.com/BuiTranTien/ticket-booking/issues/23)) added screens without needing one either. On 2026-11-23 React Router was agreed for the Organizer and Admin screens (see Post-MVP additions).
 
 Use this stack when implementing. Resolve open choices explicitly and record the result here. Discuss replacement of an agreed technology with the user before making the change. Absence of application configuration does not mean the stack is undecided.
 

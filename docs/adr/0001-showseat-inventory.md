@@ -4,6 +4,10 @@ status: accepted
 
 # Establish ShowSeat inventory and prices when creating a Show
 
+> Partly superseded by [ADR 0007](0007-organizer-managed-catalogue.md): Organizers may change a Show until its first Hold.
+>
+> On 2026-11-23 the seed was agreed to grow for catalogue search: Venues get realistic names in two cities (Hà Nội and TP.HCM), and about six Events cover every Genre, one of them Draft. Event 1, Event 2, their four Shows, prices and seat layouts below stay as they are; only display names change, and new Shows take free slots at the two Venues.
+
 Accepted on 2026-11-05 and confirmed by the user in [#2](https://github.com/BuiTranTien/ticket-booking/issues/2#issuecomment-6661553910). Each Show owns separate ShowSeat inventory so the same physical Seat can have different availability and prices across Shows. Creating a Show creates one ShowSeat for every Seat in its Venue, initially available and sellable, with the Show's category price copied onto each ShowSeat.
 
 For the demo, the Venue, seat layout, and ShowSeat prices are fixed after Show creation. This keeps the demo scope small and establishes complete inventory before customers browse or book a Show. Damaged seats, organizer-blocked seats, and sections closed for sale are outside the demo scope.

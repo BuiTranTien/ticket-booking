@@ -4,6 +4,8 @@ status: accepted
 
 # Require Customer ownership for booking actions
 
+> The scope boundary on registration and roles is superseded by [ADR 0006](0006-accounts-with-one-role.md). The access, ownership and session rules still hold, for every Account.
+
 Accepted on 2026-11-09 and confirmed by the user in [#3](https://github.com/BuiTranTien/ticket-booking/issues/3#issuecomment-6731078203). The local demo allows public discovery but requires a signed-in Customer for booking actions, with every hold, Order and ticket owned by that Customer. Two seeded email/password accounts keep account setup small while allowing the demo to prove isolation between Customers.
 
 ## Access and ownership
