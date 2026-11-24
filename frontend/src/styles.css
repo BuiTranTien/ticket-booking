@@ -654,3 +654,51 @@ span.taken-place {
   margin-top: 0.5rem;
   font-weight: 600;
 }
+
+.order-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.order-filter select {
+  font: inherit;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.order-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.order-entry h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.order-entry p {
+  margin: 0.25rem 0;
+}
+
+.badge.order-status.pending {
+  color: var(--accent);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.badge.order-status.paid {
+  color: var(--standard);
+  background: var(--standard-bg);
+}
+
+.badge.order-status.expired,
+.badge.order-status.cancelled {
+  color: var(--past);
+  background: var(--past-bg);
+}

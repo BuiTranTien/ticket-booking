@@ -46,6 +46,8 @@ A failed payment fails only that attempt: the Order stays Pending with its seats
 
 "My tickets" (`/tickets`, linked from the header) lists the signed-in Customer's own Tickets grouped by Show and Order, newest first, each with its seat, Ticket reference, status and QR. Opening one (`/tickets/{id}`) shows its QR full screen. The browser draws the QR from the secret Ticket code, which only the owner-only Ticket API returns; lists and URLs never carry it. A Ticket is always Valid; once its Show has started it is labelled "Show has taken place" and stays openable.
 
+"My orders" (`/orders`, linked from the header) lists the signed-in Customer's own Orders in every status, newest first, ten to a page and optionally filtered by status, through `GET /api/orders`. Each shows its Event, Show and Venue, number of seats, total, status and when it was created, paid, cancelled or expired. A Pending Order past its deadline is listed as Expired by the server's clock, without anything having touched it. A Paid Order opens its Tickets; any other opens its Order screen.
+
 ## Develop
 
 Backend (Java 21; tests start PostgreSQL through Testcontainers, so Docker must be running):

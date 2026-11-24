@@ -178,7 +178,8 @@ class Payments {
                 return new Confirmation.Settled(view(customer, attempt).orElseThrow());
             }
             settle(attempt, AttemptStatus.SUCCEEDED, now);
-            jdbc.sql("update customer_order set status = 'PAID' where id = ?").param(order).update();
+            jdbc.sql("update customer_order set status = 'PAID', paid_at = ? where id = ?")
+                    .params(Timestamp.from(now), order).update();
             jdbc.sql("update show_seat set status = 'SOLD' where id = any(?)").param(seats.toArray(Long[]::new)).update();
             tickets.issue(order, now);
             return new Confirmation.Settled(view(customer, attempt).orElseThrow());

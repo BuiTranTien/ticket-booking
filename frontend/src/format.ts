@@ -1,4 +1,4 @@
-import type { Genre, SeatCategory, TicketStatus } from './api'
+import type { Genre, OrderStatus, SeatCategory, TicketStatus } from './api'
 
 const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 })
 
@@ -45,5 +45,18 @@ export function ticketStatusName(status: TicketStatus): string {
   switch (status) {
     case 'VALID':
       return 'Valid'
+  }
+}
+
+export function orderStatusName(status: OrderStatus): string {
+  switch (status) {
+    case 'PENDING':
+      return 'Pending'
+    case 'PAID':
+      return 'Paid'
+    case 'EXPIRED':
+      return 'Expired'
+    case 'CANCELLED':
+      return 'Cancelled'
   }
 }
