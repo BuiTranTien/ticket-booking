@@ -379,6 +379,57 @@ export async function fetchCurrentOrder(signal?: AbortSignal): Promise<Order | n
   return response.ok ? withClockOffset(await response.json()) : failure(response)
 }
 
+/** Every status an Order can be listed in, in the order the history's filter offers them. */
+export const ORDER_STATUSES = ['PENDING', 'PAID', 'EXPIRED', 'CANCELLED'] as const satisfies readonly OrderStatus[]
+
+/**
+ * One Order as its owner's history lists it. A Paid Order was paid at `paidAt`, a Cancelled one
+ * at `cancelledAt` (`null` for Orders cancelled before that was recorded), and an Expired one
+ * expired at its `deadline`.
+ */
+export interface OrderSummary {
+  id: number
+  status: OrderStatus
+  createdAt: string
+  deadline: string
+  paidAt: string | null
+  cancelledAt: string | null
+  show: Order['show']
+  seatCount: number
+  total: number
+}
+
+/**
+ * One page (from 0) of the Customer's Order history, newest first: at most `size` of the
+ * `totalItems` that match. Every status is judged by the server's clock at `serverTime`.
+ */
+export interface OrderHistoryPage {
+  items: OrderSummary[]
+  page: number
+  size: number
+  totalItems: number
+  totalPages: number
+  serverTime: string
+}
+
+const ORDERS_PER_PAGE = 10
+
+/** A page of the signed-in Customer's own Orders, newest first, only those in `status` if it is given. */
+export async function fetchOrderHistory(
+  { status, page }: { status?: OrderStatus; page?: number },
+  signal?: AbortSignal,
+): Promise<OrderHistoryPage> {
+  const query = new URLSearchParams({ size: String(ORDERS_PER_PAGE) })
+  if (status) {
+    query.set('status', status)
+  }
+  if (page) {
+    query.set('page', String(page))
+  }
+  const response = await authorizedFetch(`/api/orders?${query}`, { signal })
+  return response.ok ? response.json() : failure(response)
+}
+
 export type OrderCancellation =
   /** The Order is cancelled, or had already expired or been cancelled and comes back unchanged. */
   | { kind: 'cancelled'; order: Order }

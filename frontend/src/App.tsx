@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { currentEmail, logOut, restoreSession, useAuth } from './auth'
 import { CataloguePage } from './CataloguePage'
+import { MyOrdersPage } from './MyOrdersPage'
 import { MyTicketsPage } from './MyTicketsPage'
-import { currentPath, myTicketsPath, onLinkClick, signInPath, useRoute, type Route } from './navigation'
+import { currentPath, myOrdersPath, myTicketsPath, onLinkClick, signInPath, useRoute, type Route } from './navigation'
 import { OrderPage } from './OrderPage'
 import { PaymentPage } from './PaymentPage'
 import { ShowPage } from './ShowPage'
@@ -47,6 +48,7 @@ export function App() {
           {route.screen === 'order' && <OrderPage key={route.orderId} orderId={route.orderId} />}
           {route.screen === 'payment' && <PaymentPage key={route.attemptId} attemptId={route.attemptId} />}
           {route.screen === 'tickets' && <TicketsPage key={route.orderId} orderId={route.orderId} />}
+          {route.screen === 'myOrders' && <MyOrdersPage />}
           {route.screen === 'myTickets' && <MyTicketsPage />}
           {route.screen === 'ticket' && <TicketPage key={route.ticketId} ticketId={route.ticketId} />}
           {route.screen === 'signIn' && <SignInPage />}
@@ -77,6 +79,9 @@ function AccountMenu({ route }: { route: Route }) {
   if (auth.status === 'signedIn') {
     return (
       <span className="account">
+        <a href={myOrdersPath()} onClick={onLinkClick(myOrdersPath())}>
+          My orders
+        </a>
         <a href={myTicketsPath()} onClick={onLinkClick(myTicketsPath())}>
           My tickets
         </a>

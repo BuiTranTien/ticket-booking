@@ -11,6 +11,7 @@ export type Route =
   | { screen: 'payment'; attemptId: number }
   | { screen: 'tickets'; orderId: number }
   | { screen: 'myTickets' }
+  | { screen: 'myOrders' }
   | { screen: 'ticket'; ticketId: number }
   | { screen: 'signIn' }
   | { screen: 'notFound' }
@@ -25,6 +26,9 @@ export function parseRoute(path: string): Route {
   const show = /^\/shows\/(\d+)\/?$/.exec(path)
   if (show) {
     return { screen: 'show', showId: Number(show[1]) }
+  }
+  if (path === '/orders' || path === '/orders/') {
+    return { screen: 'myOrders' }
   }
   const order = /^\/orders\/(\d+)\/?$/.exec(path)
   if (order) {
@@ -64,6 +68,11 @@ export function paymentPath(attemptId: number): string {
 /** The Tickets issued for a Paid Order. */
 export function orderTicketsPath(orderId: number): string {
   return `/orders/${orderId}/tickets`
+}
+
+/** "My orders": the signed-in Customer's Order history. */
+export function myOrdersPath(): string {
+  return '/orders'
 }
 
 /** "My tickets": all of the signed-in Customer's Tickets. */

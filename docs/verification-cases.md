@@ -59,6 +59,7 @@ Decided on 2026-11-15 for [#8](https://github.com/BuiTranTien/ticket-booking/iss
 | Sales Cutoff | S-01 to S-03 | A Hold requested exactly at the Show's start is rejected; replacing into a Show that has started is rejected and the old Hold is preserved; a Pending Order still pays after its Show has started. |
 | Seed (#2, #39) | D-01 | Event 1 and Event 2 keep their four Shows' schedule and prices as in ADR 0001; six Events cover every Genre across Venues in Hà Nội and TP.HCM, one of them Draft; 460 ShowSeats; Premium and Standard rows as agreed; no overlapping Shows at a Venue; the database allows only the five Genres and Draft or Published. |
 | Catalogue search (#39) | G-01 to G-04 | G-01: keyword (name or description, ignoring case), Genre, city and Venue-local date range, alone and combined, return exactly the matching Published Events with only their matching Shows; G-02: a Draft Event never appears, and its Shows answer Not Found and cannot be held, exactly like a nonexistent Show; G-03: an Event leaves the list when its last Show ends; G-04: results are paginated and malformed searches are rejected. |
+| Order history (#40) | H-01 to H-04 | H-01: a Customer's history lists only their own Orders, in every status, newest first, each with its Event, Show and Venue, number of seats, total, status and when it was created, paid or cancelled, and anonymous requests are rejected; H-02: a Pending Order is listed as Expired from exactly its deadline without anything storing it; H-03: the status filter returns only Orders in that status, with Expired judged at the deadline; H-04: the history is paginated and malformed requests are rejected. The Order and Tickets screens it links to are owner-only (A-02). |
 
 ## Sales Cutoff
 
@@ -87,6 +88,7 @@ Every case above has an automated test in `backend/src/test/java/com/ticketbooki
 | T-03, T-04 | `ticket.MyTicketsTest` |
 | S-01 to S-03 | `hold.SalesCutoffTest` |
 | D-01 | `catalogue.CatalogueSeedTest` |
+| H-01 to H-04 | `order.OrderHistoryTest` |
 | G-01 to G-04 | `catalogue.CatalogueSearchTest`; Draft Shows also `catalogue.CatalogueApiTest`, `hold.HoldLifecycleTest` and `hold.HoldReplacementTest` |
 | The `demo` profile | `hold.DemoProfileTest` (one minute); the default five minutes in `hold.HoldLifecycleTest` |
 

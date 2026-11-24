@@ -229,10 +229,10 @@ class SqlInvariantsTest {
 
     private long insertOrder(long customer, long hold, String status, Instant deadline, long... showSeats) {
         long order = jdbc.sql("""
-                        insert into customer_order (customer_id, hold_id, status, total, deadline, created_at)
-                        values (?, ?, ?, ?, ?, ?) returning id""")
+                        insert into customer_order (customer_id, hold_id, status, total, deadline, created_at, paid_at)
+                        values (?, ?, ?, ?, ?, ?, ?) returning id""")
                 .params(customer, hold, status, 150000L * showSeats.length,
-                        Timestamp.from(deadline), Timestamp.from(now))
+                        Timestamp.from(deadline), Timestamp.from(now), status.equals("PAID") ? Timestamp.from(now) : null)
                 .query(Long.class).single();
         for (long showSeat : showSeats) {
             jdbc.sql("insert into order_show_seat (order_id, show_seat_id, price) values (?, ?, 150000)")

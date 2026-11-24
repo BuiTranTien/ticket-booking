@@ -177,7 +177,8 @@ public class Orders {
             if (current.status() != OrderStatus.PENDING) {
                 return new Cancellation.Cancelled(current);
             }
-            jdbc.sql("update customer_order set status = 'CANCELLED' where id = ?").param(order).update();
+            jdbc.sql("update customer_order set status = 'CANCELLED', cancelled_at = ? where id = ?")
+                    .params(Timestamp.from(now), order).update();
             // Any open Payment Attempt is closed as Rejected, so a later outcome for it is rejected (ADR 0005).
             jdbc.sql("update payment_attempt set status = 'REJECTED', settled_at = ? where order_id = ? and status = 'OPEN'")
                     .params(Timestamp.from(now), order).update();
@@ -212,7 +213,8 @@ public class Orders {
                 .optional();
     }
 
-    private static OrderStatus status(String stored, Instant deadline, Instant now) {
+    /** The Order's status at {@code now}: a Pending Order is Expired from its deadline on. */
+    static OrderStatus status(String stored, Instant deadline, Instant now) {
         OrderStatus status = OrderStatus.valueOf(stored);
         return status == OrderStatus.PENDING && !now.isBefore(deadline) ? OrderStatus.EXPIRED : status;
     }
