@@ -57,7 +57,8 @@ Decided on 2026-11-15 for [#8](https://github.com/BuiTranTien/ticket-booking/iss
 | Access (#3) | A-01 to A-04 | Anonymous visitors can browse but are blocked from booking actions; another Customer's resource and an unknown ID return the same Not Found; logout invalidates the session's tokens immediately; refreshing or signing in again never extends a Hold deadline. |
 | Ticket (#7) | T-01 to T-04 | One Ticket per Sold ShowSeat with a unique Ticket code; the internal lookup resolves a code to exactly one Valid Ticket for the right Show and seat; a past Show is labelled "Show has taken place" by moving the Clock while the Ticket stays Valid; "My tickets" returns only the owner's Tickets. |
 | Sales Cutoff | S-01 to S-03 | A Hold requested exactly at the Show's start is rejected; replacing into a Show that has started is rejected and the old Hold is preserved; a Pending Order still pays after its Show has started. |
-| Seed (#2) | D-01 | 200 ShowSeats; category prices as in ADR 0001; Premium and Standard rows as agreed; no overlapping Shows at a Venue. |
+| Seed (#2, #39) | D-01 | Event 1 and Event 2 keep their four Shows' schedule and prices as in ADR 0001; six Events cover every Genre across Venues in Hà Nội and TP.HCM, one of them Draft; 460 ShowSeats; Premium and Standard rows as agreed; no overlapping Shows at a Venue; the database allows only the five Genres and Draft or Published. |
+| Catalogue search (#39) | G-01 to G-04 | G-01: keyword (name or description, ignoring case), Genre, city and Venue-local date range, alone and combined, return exactly the matching Published Events with only their matching Shows; G-02: a Draft Event never appears, and its Shows answer Not Found and cannot be held, exactly like a nonexistent Show; G-03: an Event leaves the list when its last Show ends; G-04: results are paginated and malformed searches are rejected. |
 
 ## Sales Cutoff
 
@@ -86,6 +87,7 @@ Every case above has an automated test in `backend/src/test/java/com/ticketbooki
 | T-03, T-04 | `ticket.MyTicketsTest` |
 | S-01 to S-03 | `hold.SalesCutoffTest` |
 | D-01 | `catalogue.CatalogueSeedTest` |
+| G-01 to G-04 | `catalogue.CatalogueSearchTest`; Draft Shows also `catalogue.CatalogueApiTest`, `hold.HoldLifecycleTest` and `hold.HoldReplacementTest` |
 | The `demo` profile | `hold.DemoProfileTest` (one minute); the default five minutes in `hold.HoldLifecycleTest` |
 
 Every concurrent case (C-01 to C-05, E-05, R-02, R-07 and K-02's races) runs through `Race`: 20 repetitions on freshly seeded data, 10 threads released by a start barrier, the SQL invariants after every repetition. The sequential headline cases (E-01 to E-04, E-06, E-07, R-01, R-03 to R-06) assert the invariants at their end.
@@ -105,7 +107,7 @@ How the checks read the data: a Hold is an active reservation while it is not ca
 
 ## Browser demo
 
-A manual script, with no end-to-end framework in the MVP. The step-by-step script, its SQL queries and the reset are in [demo.md](demo.md); this section is its outline. The browser app offers no outcome once an Order has expired and none after a payment has succeeded, so the script sends a late or repeated confirmation from Swagger UI in a tab of Customer 1's window. Use two browser windows signed in as the two seeded Customers (Customer 1 and Customer 2). Start with the `demo` profile, which shortens the Hold duration to one minute so expiry can be watched live. The default stays 5 minutes and automated tests prove the real value through the Clock. All scenarios use Event 1 at Venue A. To reset the demo, run `docker compose down -v` and start again, which re-seeds all 200 ShowSeats and both accounts. Each step ends with SQL queries the person running the demo can use to confirm the database state.
+A manual script, with no end-to-end framework in the MVP. The step-by-step script, its SQL queries and the reset are in [demo.md](demo.md); this section is its outline. The browser app offers no outcome once an Order has expired and none after a payment has succeeded, so the script sends a late or repeated confirmation from Swagger UI in a tab of Customer 1's window. Use two browser windows signed in as the two seeded Customers (Customer 1 and Customer 2). Start with the `demo` profile, which shortens the Hold duration to one minute so expiry can be watched live. The default stays 5 minutes and automated tests prove the real value through the Clock. All scenarios use Event 1 at Venue A (seeded as Hòa nhạc Mùa Thu at Sân khấu Tràng An). To reset the demo, run `docker compose down -v` and start again, which re-seeds all 460 ShowSeats and both accounts. Each step ends with SQL queries the person running the demo can use to confirm the database state.
 
 1. **Competing Holds.** Customer 1 holds A1–A3. Customer 2 then holds A3–A5 and is rejected as a whole, told A3 is unavailable. A4 and A5 stay available.
 2. **Expiry during checkout.** Customer 1 holds A1–A2, checks out and creates a Payment Attempt, then waits past the deadline. Customer 2 holds A1–A2 successfully. Customer 1 then chooses success and is rejected with the Order Expired, no Ticket, A1–A2 not Sold and Customer 2's Hold intact.

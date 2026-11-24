@@ -12,6 +12,9 @@ export interface Prices {
 export interface VenueRef {
   id: number
   name: string
+  city: string
+  /** The street address within its city. */
+  address: string
   /** IANA time zone that Show times at this Venue are local to. */
   timeZone: string
 }
@@ -26,10 +29,42 @@ export interface ShowSummary {
   prices: Prices
 }
 
+/** The kinds of an Event. Not seat categories, which are Standard and Premium. */
+export const GENRES = ['CONCERT', 'THEATRE', 'SPORTS', 'CONFERENCE', 'OTHER'] as const
+
+export type Genre = (typeof GENRES)[number]
+
+/** A Published Event with those of its Shows that match the search and have not ended, in start order. */
 export interface EventSummary {
   id: number
   name: string
+  description: string
+  genre: Genre
+  /** `null` when the Event has no image. */
+  imageUrl: string | null
   shows: ShowSummary[]
+}
+
+/** One page (from 0) of the catalogue: at most `size` Events of the `totalItems` that match. */
+export interface EventPage {
+  items: EventSummary[]
+  page: number
+  size: number
+  totalItems: number
+  totalPages: number
+}
+
+/**
+ * What to search the catalogue by; every field is optional. `city` and the dates (`YYYY-MM-DD`,
+ * both included) apply to a Show's date at its Venue.
+ */
+export interface EventSearch {
+  keyword?: string
+  genre?: Genre
+  city?: string
+  from?: string
+  to?: string
+  page?: number
 }
 
 /** One ShowSeat on a seat map, labelled and placed by its physical Seat. */
@@ -68,8 +103,36 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await response.json()) as T
 }
 
-export function fetchEvents(signal?: AbortSignal): Promise<EventSummary[]> {
-  return getJson('/api/events', signal)
+const EVENTS_PER_PAGE = 6
+
+export function fetchEvents(search: EventSearch, signal?: AbortSignal): Promise<EventPage> {
+  const query = searchQuery(search)
+  query.set('size', String(EVENTS_PER_PAGE))
+  return getJson(`/api/events?${query}`, signal)
+}
+
+/** The query parameters of `GET /api/events` for `search`, leaving out what it does not give. */
+export function searchQuery(search: EventSearch): URLSearchParams {
+  const query = new URLSearchParams()
+  const parameters: [string, string | undefined][] = [
+    ['q', search.keyword?.trim()],
+    ['genre', search.genre],
+    ['city', search.city],
+    ['from', search.from],
+    ['to', search.to],
+    ['page', search.page ? String(search.page) : undefined],
+  ]
+  for (const [name, value] of parameters) {
+    if (value) {
+      query.set(name, value)
+    }
+  }
+  return query
+}
+
+/** The cities that Venues are in. */
+export function fetchCities(signal?: AbortSignal): Promise<string[]> {
+  return getJson('/api/cities', signal)
 }
 
 export function fetchShow(showId: number, signal?: AbortSignal): Promise<ShowDetail> {

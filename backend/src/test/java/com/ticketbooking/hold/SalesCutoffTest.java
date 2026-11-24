@@ -1,5 +1,8 @@
 package com.ticketbooking.hold;
 
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_2;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,7 +59,7 @@ class SalesCutoffTest {
     @BeforeEach
     void startFromFreshData() {
         freshDatabase.reset();
-        show = showId("Event 1", "Venue A");
+        show = showId(EVENT_1, VENUE_A);
         assertThat(api.get("/api/shows/" + show).body().get("startsAt").asString()).isEqualTo(STARTS_AT.toString());
     }
 
@@ -98,7 +101,7 @@ class SalesCutoffTest {
 
     @Test
     void s02_a_hold_cannot_be_moved_into_a_show_that_has_started_and_keeps_its_seats_and_deadline() {
-        long laterShow = showId("Event 2", "Venue A");
+        long laterShow = showId(EVENT_2, VENUE_A);
         BrowserSession customer = signInAt(STARTS_AT.minus(Duration.ofMinutes(2)));
         JsonNode hold = acquire(customer, laterShow, "C1").body();
 
@@ -163,7 +166,7 @@ class SalesCutoffTest {
 
     @Test
     void the_catalogue_and_seat_map_show_a_started_show_as_closed_for_booking() {
-        long laterShow = showId("Event 2", "Venue A");
+        long laterShow = showId(EVENT_2, VENUE_A);
 
         clock.set(STARTS_AT.minusMillis(1));
         assertThat(salesOpen(show)).as("1 ms before the start").containsExactly(true, true);
@@ -178,7 +181,7 @@ class SalesCutoffTest {
     /** Whether sales are open for {@code show} on its seat map and in the list of Events. */
     private List<Boolean> salesOpen(long show) {
         boolean onSeatMap = api.get("/api/shows/" + show).body().get("salesOpen").asBoolean();
-        boolean inCatalogue = api.get("/api/events").body().valueStream()
+        boolean inCatalogue = api.get("/api/events").body().get("items").valueStream()
                 .flatMap(event -> event.get("shows").valueStream())
                 .filter(summary -> summary.get("id").asLong() == show)
                 .findFirst().orElseThrow().get("salesOpen").asBoolean();

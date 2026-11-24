@@ -27,13 +27,17 @@ Open a terminal in the repository root for the SQL queries:
 docker compose exec postgres psql -U ticket_booking -d ticket_booking
 ```
 
-Every scenario uses **Event 1 at Venue A**: on the home page, choose **Choose seats →** next to Venue A under Event 1 to open its seat map. Rows A and B are Premium (250,000 ₫), rows C to E Standard (150,000 ₫).
+Every scenario uses **Event 1 at Venue A**: the Concert **Hòa nhạc Mùa Thu** at **Sân khấu Tràng An** in Hà Nội. On the home page, choose **Choose seats →** on its Sân khấu Tràng An Show (the first of its two) to open the seat map; searching for `mùa thu` or choosing the city Hà Nội narrows the list to find it quickly. Rows A and B are Premium (250,000 ₫), rows C to E Standard (150,000 ₫).
+
+## Browse the catalogue
+
+Optional, a minute before the scenarios. The home page lists the five Published Events, each with its image (the stand-up comedy night **Đêm hài độc thoại** has none and shows a placeholder with its Genre), description and upcoming Shows; the Draft Event **Nhạc Jazz dưới trăng** is never listed. Type `KỊCH` and press Enter: only the Theatre Event is left, matched ignoring case. Choose the city TP.HCM: each Event shows only its Shows at Nhà hát Bến Nghé. Pick a date range: Shows are judged by their date at their Venue. **Clear filters** brings back the full list; the search stays in the URL, so the back button from a seat map returns to the same results.
 
 ## Queries
 
 Paste these into `psql` when a step says so. Expiry happens at the deadline without any cleanup, so a stored `PENDING` Order or `ACTIVE` Hold may have expired: the queries judge that against `now()`, like the application.
 
-**Q1. Reserved and sold seats** of Event 1 at Venue A. A seat that is not listed is available.
+**Q1. Reserved and sold seats** of Event 1 at Venue A (Hòa nhạc Mùa Thu at Sân khấu Tràng An). A seat that is not listed is available.
 
 ```sql
 select label, status, held_by, pending_order_of, ticket
@@ -54,7 +58,7 @@ from (
     join show sh on sh.id = ss.show_id
     join event e on e.id = sh.event_id
     join venue v on v.id = sh.venue_id
-    where e.name = 'Event 1' and v.name = 'Venue A'
+    where e.name = 'Hòa nhạc Mùa Thu' and v.name = 'Sân khấu Tràng An'
 ) seat
 where status = 'SOLD' or held_by is not null or pending_order_of is not null
 order by row_label, seat_number;
@@ -209,7 +213,7 @@ Cancelling releases the seats at once and rejects the payment still open for it 
 
 ## Reset
 
-Recreating the database volume re-seeds everything: all 200 ShowSeats available, both Customer accounts, and no Holds, Orders or Tickets.
+Recreating the database volume re-seeds everything: all 460 ShowSeats of the nine Shows available, both Customer accounts, and no Holds, Orders or Tickets.
 
 ```bash
 docker compose down -v
@@ -225,4 +229,4 @@ select (select count(*) from hold) as holds, (select count(*) from customer_orde
        (select count(*) from ticket) as tickets;
 ```
 
-The first query returns 200 and 200, the second the two demo Customers, and the third zeros.
+The first query returns 460 and 460, the second the two demo Customers, and the third zeros.

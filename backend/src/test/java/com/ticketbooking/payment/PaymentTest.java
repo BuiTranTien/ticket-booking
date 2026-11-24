@@ -1,5 +1,7 @@
 package com.ticketbooking.payment;
 
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,7 +64,7 @@ class PaymentTest {
     @BeforeEach
     void startFromFreshData() {
         freshDatabase.reset();
-        show = showId("Event 1", "Venue A");
+        show = showId(EVENT_1, VENUE_A);
     }
 
     @Test
@@ -662,7 +664,7 @@ class PaymentTest {
         ApiResponse issued = OwnershipIsolation.assertHiddenFromOthers(
                 (as, id) -> as.get("/api/orders/" + id + "/tickets"), owner, other, order, order + 1000);
         assertThat(issued.body().get("order").get("status").asString()).isEqualTo("PAID");
-        assertThat(issued.body().get("order").get("show").get("eventName").asString()).isEqualTo("Event 1");
+        assertThat(issued.body().get("order").get("show").get("eventName").asString()).isEqualTo(EVENT_1);
         assertThat(issued.body().get("tickets")).isEqualTo(paid.body().get("tickets"));
         assertThat(issued.body().get("tickets").valueStream()).allMatch(ticket -> !ticket.has("code"));
     }

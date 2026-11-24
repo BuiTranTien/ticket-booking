@@ -31,7 +31,7 @@ class SecurityConfiguration {
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/events", "/api/shows/*", "/api/system/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/events", "/api/cities", "/api/shows/*", "/api/system/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/docs", "/api/docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/sign-in", "/api/auth/refresh", "/api/auth/logout")
                         .permitAll()

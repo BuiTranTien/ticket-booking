@@ -1,11 +1,22 @@
 package com.ticketbooking.catalogue;
 
+import static com.ticketbooking.support.SeedCatalogue.CONFERENCE;
+import static com.ticketbooking.support.SeedCatalogue.DRAFT;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_2;
+import static com.ticketbooking.support.SeedCatalogue.HA_NOI;
+import static com.ticketbooking.support.SeedCatalogue.HO_CHI_MINH_CITY;
+import static com.ticketbooking.support.SeedCatalogue.OTHER;
+import static com.ticketbooking.support.SeedCatalogue.SPORTS;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_B;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient;
 import com.ticketbooking.support.ApiClient.ApiResponse;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
+import com.ticketbooking.support.Responses;
 import com.ticketbooking.support.TestCustomers;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -18,7 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
-/** The public catalogue over HTTP: no sign-in, seed data as agreed in ADR 0001. */
+/** The public catalogue over HTTP: no sign-in, seed data as agreed in ADR 0001. Search is in {@link CatalogueSearchTest}. */
 @IntegrationTest
 class CatalogueApiTest {
 
@@ -35,28 +46,41 @@ class CatalogueApiTest {
     TestCustomers customers;
 
     @Test
-    void an_anonymous_visitor_lists_both_events_with_their_shows_venues_times_and_prices() {
+    void an_anonymous_visitor_lists_the_published_events_with_their_details_shows_venues_times_and_prices() {
         ApiResponse response = api.get("/api/events");
 
         assertThat(response.status()).isEqualTo(200);
-        JsonNode events = response.body();
-        assertThat(events.size()).isEqualTo(2);
+        JsonNode page = response.body();
+        assertThat(page.get("page").asInt()).isZero();
+        assertThat(page.get("size").asInt()).isEqualTo(10);
+        assertThat(page.get("totalItems").asInt()).isEqualTo(5);
+        assertThat(page.get("totalPages").asInt()).isEqualTo(1);
+        JsonNode events = page.get("items");
+        assertThat(events.valueStream().map(event -> event.get("name").asString()))
+                .as("by their first Show, without the Draft Event")
+                .containsExactly(OTHER, EVENT_1, SPORTS, EVENT_2, CONFERENCE);
 
-        JsonNode event1 = events.get(0);
-        assertThat(event1.get("name").asString()).isEqualTo("Event 1");
+        JsonNode event1 = events.get(1);
+        assertThat(event1.get("genre").asString()).isEqualTo("CONCERT");
+        assertThat(event1.get("description").asString()).startsWith("A string quartet and piano");
+        assertThat(event1.get("imageUrl").asString()).isEqualTo("/seed/events/autumn-concert.svg");
         assertThat(event1.get("shows").size()).isEqualTo(2);
         // The Clock starts at 2030-01-01T09:00Z (16:00 in Vietnam); Shows are seeded days later.
-        assertShow(event1.get("shows").get(0), "Venue A", "2030-01-08T12:30:00Z", "2030-01-08T15:00:00Z", 150_000, 250_000);
-        assertShow(event1.get("shows").get(1), "Venue B", "2030-01-09T12:30:00Z", "2030-01-09T15:00:00Z", 180_000, 300_000);
+        assertShow(event1.get("shows").get(0), VENUE_A, HA_NOI, "2030-01-08T12:30:00Z", "2030-01-08T15:00:00Z", 150_000, 250_000);
+        assertShow(event1.get("shows").get(1), VENUE_B, HO_CHI_MINH_CITY, "2030-01-09T12:30:00Z", "2030-01-09T15:00:00Z", 180_000, 300_000);
+        assertThat(event1.get("shows").get(0).get("venue").get("address").asString()).isEqualTo("18 Lý Thái Tổ, Hoàn Kiếm");
 
-        JsonNode event2 = events.get(1);
-        assertThat(event2.get("name").asString()).isEqualTo("Event 2");
-        assertShow(event2.get("shows").get(0), "Venue A", "2030-01-15T13:00:00Z", "2030-01-15T15:30:00Z", 200_000, 350_000);
-        assertShow(event2.get("shows").get(1), "Venue B", "2030-01-16T13:00:00Z", "2030-01-16T15:30:00Z", 220_000, 400_000);
+        JsonNode event2 = events.get(3);
+        assertThat(event2.get("genre").asString()).isEqualTo("THEATRE");
+        assertShow(event2.get("shows").get(0), VENUE_A, HA_NOI, "2030-01-15T13:00:00Z", "2030-01-15T15:30:00Z", 200_000, 350_000);
+        assertShow(event2.get("shows").get(1), VENUE_B, HO_CHI_MINH_CITY, "2030-01-16T13:00:00Z", "2030-01-16T15:30:00Z", 220_000, 400_000);
+
+        assertThat(events.get(0).get("imageUrl").isNull()).as("the Event without an image").isTrue();
 
         List<Long> showIds = jdbc.sql("""
-                        select s.id from show s join event e on e.id = s.event_id order by e.name, s.starts_at""")
-                .query(Long.class).list();
+                        select s.id from show s join event e on e.id = s.event_id
+                        where e.name in (?, ?) order by s.starts_at""")
+                .params(EVENT_1, EVENT_2).query(Long.class).list();
         assertThat(List.of(
                 event1.get("shows").get(0).get("id").asLong(), event1.get("shows").get(1).get("id").asLong(),
                 event2.get("shows").get(0).get("id").asLong(), event2.get("shows").get(1).get("id").asLong()))
@@ -65,14 +89,15 @@ class CatalogueApiTest {
 
     @Test
     void the_seat_map_shows_every_show_seat_with_its_category_price_and_availability() {
-        long show = showId("Event 1", "Venue A");
+        long show = showId(EVENT_1, VENUE_A);
 
         ApiResponse response = api.get("/api/shows/" + show);
 
         assertThat(response.status()).isEqualTo(200);
         JsonNode body = response.body();
-        assertThat(body.get("event").get("name").asString()).isEqualTo("Event 1");
-        assertThat(body.get("venue").get("name").asString()).isEqualTo("Venue A");
+        assertThat(body.get("event").get("name").asString()).isEqualTo(EVENT_1);
+        assertThat(body.get("venue").get("name").asString()).isEqualTo(VENUE_A);
+        assertThat(body.get("venue").get("city").asString()).isEqualTo(HA_NOI);
         assertThat(body.get("startsAt").asString()).isEqualTo("2030-01-08T12:30:00Z");
         assertThat(body.get("prices").get("standard").asLong()).isEqualTo(150_000);
         assertThat(body.get("prices").get("premium").asLong()).isEqualTo(250_000);
@@ -98,7 +123,7 @@ class CatalogueApiTest {
 
     @Test
     void held_pending_and_sold_show_seats_are_unavailable_without_revealing_who_holds_them() {
-        long show = showId("Event 1", "Venue A");
+        long show = showId(EVENT_1, VENUE_A);
         Instant now = clock.instant();
         long holder = customers.create("holder@example.test");
         long buyer = customers.create("buyer@example.test");
@@ -153,10 +178,22 @@ class CatalogueApiTest {
     }
 
     @Test
+    void a_draft_events_show_is_not_found_exactly_like_a_show_that_does_not_exist() {
+        long draft = showId(DRAFT, VENUE_B);
+        long unknown = jdbc.sql("select max(id) + 1 from show").query(Long.class).single();
+
+        ApiResponse response = api.get("/api/shows/" + draft);
+
+        assertThat(response.status()).isEqualTo(404);
+        Responses.assertIndistinguishable(response, api.get("/api/shows/" + unknown), "a Draft Event's Show");
+    }
+
+    @Test
     void the_catalogue_endpoints_are_documented_in_openapi() {
         JsonNode paths = api.get("/api/docs").body().get("paths");
 
         assertThat(paths.has("/api/events")).isTrue();
+        assertThat(paths.has("/api/cities")).isTrue();
         assertThat(paths.has("/api/shows/{showId}")).isTrue();
     }
 
@@ -205,8 +242,10 @@ class CatalogueApiTest {
         assertThat(seat.get("price").asLong()).isEqualTo(price);
     }
 
-    private static void assertShow(JsonNode show, String venue, String startsAt, String endsAt, long standard, long premium) {
+    private static void assertShow(JsonNode show, String venue, String city, String startsAt, String endsAt,
+                                   long standard, long premium) {
         assertThat(show.get("venue").get("name").asString()).isEqualTo(venue);
+        assertThat(show.get("venue").get("city").asString()).isEqualTo(city);
         assertThat(show.get("venue").get("timeZone").asString()).isEqualTo("Asia/Ho_Chi_Minh");
         assertThat(show.get("startsAt").asString()).isEqualTo(startsAt);
         assertThat(show.get("endsAt").asString()).isEqualTo(endsAt);

@@ -1,5 +1,10 @@
 package com.ticketbooking.hold;
 
+import static com.ticketbooking.support.SeedCatalogue.DRAFT;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_2;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_B;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,7 +57,7 @@ class HoldReplacementTest {
     @BeforeEach
     void startFromFreshData() {
         freshDatabase.reset();
-        show = showId("Event 1", "Venue A");
+        show = showId(EVENT_1, VENUE_A);
     }
 
     @Test
@@ -80,14 +85,14 @@ class HoldReplacementTest {
     void a_hold_can_be_replaced_with_seats_of_another_show_keeping_its_deadline() {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
         JsonNode hold = acquire(owner, "A1", "A2").body();
-        long otherShow = showId("Event 2", "Venue B");
+        long otherShow = showId(EVENT_2, VENUE_B);
         clock.advance(Duration.ofMinutes(4));
 
         ApiResponse replaced = replace(owner, hold, showSeatIds(otherShow, "F9", "F10"));
 
         assertThat(replaced.status()).isEqualTo(200);
         assertThat(replaced.body().get("show").get("id").asLong()).isEqualTo(otherShow);
-        assertThat(replaced.body().get("show").get("venueName").asString()).isEqualTo("Venue B");
+        assertThat(replaced.body().get("show").get("venueName").asString()).isEqualTo(VENUE_B);
         assertThat(replaced.body().get("deadline").asString()).isEqualTo(DEADLINE);
         assertThat(labels(replaced.body())).containsExactly("F9", "F10");
         assertThat(jdbc.sql("select show_id from hold where id = ?").param(hold.get("id").asLong())
@@ -125,7 +130,7 @@ class HoldReplacementTest {
         assertUntouched(owner, hold, "A1", "A2");
         assertThat(available(show, "A1", "A2", "B2", "B4")).containsExactly(false, false, true, true);
 
-        long otherShow = showId("Event 2", "Venue B");
+        long otherShow = showId(EVENT_2, VENUE_B);
         String thirdEmail = UUID.randomUUID() + "@example.test";
         customers.create(thirdEmail);
         customers.signIn(new TestCustomers.Credentials(thirdEmail, TestCustomers.PASSWORD)).post("/api/holds", Map.of("requestId", UUID.randomUUID().toString(), "showSeatIds",
@@ -145,7 +150,7 @@ class HoldReplacementTest {
     void an_invalid_replacement_is_explained_and_leaves_the_hold_untouched() {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
         JsonNode hold = acquire(owner, "A1").body();
-        long otherShow = showId("Event 2", "Venue A");
+        long otherShow = showId(EVENT_2, VENUE_A);
         long nonexistent = jdbc.sql("select max(id) + 1 from show_seat").query(Long.class).single();
 
         assertInvalid(replace(owner, hold, List.of()), "Choose at least one seat.");
@@ -156,6 +161,8 @@ class HoldReplacementTest {
                 "Some of these seats do not exist.");
         assertInvalid(replace(owner, hold, List.of(showSeatId(show, "B1"), showSeatId(otherShow, "B2"))),
                 "All seats of a Hold must be for the same Show.");
+        assertInvalid(replace(owner, hold, showSeatIds(showId(DRAFT, VENUE_B), "A1")),
+                "Some of these seats do not exist.");
 
         assertUntouched(owner, hold, "A1");
     }

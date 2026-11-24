@@ -1,5 +1,10 @@
 package com.ticketbooking.hold;
 
+import static com.ticketbooking.support.SeedCatalogue.DRAFT;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_2;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_B;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -11,6 +16,7 @@ import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.OwnershipIsolation;
+import com.ticketbooking.support.Responses;
 import com.ticketbooking.support.TestCustomers;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,7 +55,7 @@ class HoldLifecycleTest {
     void startFromFreshData() {
         freshDatabase.reset();
         now = clock.instant();
-        show = showId("Event 1", "Venue A");
+        show = showId(EVENT_1, VENUE_A);
     }
 
     @Test
@@ -97,10 +103,24 @@ class HoldLifecycleTest {
     }
 
     @Test
+    void a_draft_events_show_seats_cannot_be_held_exactly_as_if_they_did_not_exist() {
+        BrowserSession customer = customers.signIn(CUSTOMER_1);
+        long draftSeat = showSeatId(showId(DRAFT, VENUE_B), "A1");
+        long nonexistent = jdbc.sql("select max(id) + 1 from show_seat").query(Long.class).single();
+
+        ApiResponse draft = acquireIds(customer, UUID.randomUUID(), List.of(draftSeat));
+        ApiResponse missing = acquireIds(customer, UUID.randomUUID(), List.of(nonexistent));
+
+        assertInvalid(draft, "Some of these seats do not exist.");
+        Responses.assertIndistinguishable(draft, missing, "a Draft Event's ShowSeat");
+        assertThat(holdCount(customerId(CUSTOMER_1))).isZero();
+    }
+
+    @Test
     void an_invalid_selection_is_rejected_with_an_explanation_and_the_existing_hold_is_preserved() {
         BrowserSession customer = customers.signIn(CUSTOMER_1);
         long existing = acquire(customer, UUID.randomUUID(), "E1").body().get("id").asLong();
-        long otherShow = showId("Event 2", "Venue A");
+        long otherShow = showId(EVENT_2, VENUE_A);
         long nonexistent = jdbc.sql("select max(id) + 1 from show_seat").query(Long.class).single();
 
         assertInvalid(acquireIds(customer, UUID.randomUUID(), List.of()), "Choose at least one seat.");
@@ -123,7 +143,7 @@ class HoldLifecycleTest {
         BrowserSession customer = customers.signIn(CUSTOMER_1);
         JsonNode existing = acquire(customer, UUID.randomUUID(), "A1", "A2").body();
         clock.advance(Duration.ofMinutes(1));
-        long otherShow = showId("Event 2", "Venue B");
+        long otherShow = showId(EVENT_2, VENUE_B);
 
         ApiResponse sameShow = acquire(customer, UUID.randomUUID(), "A5");
         ApiResponse acrossShows = acquireIds(customer, UUID.randomUUID(), showSeatIds(otherShow, "A1"));

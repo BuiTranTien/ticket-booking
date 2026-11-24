@@ -1,4 +1,4 @@
-import type { SeatCategory, TicketStatus } from './api'
+import type { Genre, SeatCategory, TicketStatus } from './api'
 
 const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 })
 
@@ -20,6 +20,21 @@ export function formatShowTime(startsAt: string, endsAt: string, venueTimeZone: 
     timeZone: venueTimeZone,
   })
   return `${start.format(new Date(startsAt))}–${end.format(new Date(endsAt))}`
+}
+
+export function genreName(genre: Genre): string {
+  switch (genre) {
+    case 'CONCERT':
+      return 'Concert'
+    case 'THEATRE':
+      return 'Theatre'
+    case 'SPORTS':
+      return 'Sports'
+    case 'CONFERENCE':
+      return 'Conference'
+    case 'OTHER':
+      return 'Other'
+  }
 }
 
 export function categoryName(category: SeatCategory): string {

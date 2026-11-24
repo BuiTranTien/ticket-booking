@@ -12,7 +12,23 @@ final class CatalogueView {
     private CatalogueView() {
     }
 
-    record EventSummary(long id, String name, List<ShowSummary> shows) {
+    /**
+     * One page of the catalogue: {@code items} are the Events on page {@code page} (from 0) of
+     * {@code totalPages}, at most {@code size} of them, out of {@code totalItems} matching Events.
+     */
+    record EventPage(List<EventSummary> items, int page, int size, long totalItems, long totalPages) {
+    }
+
+    /**
+     * A Published Event with its Shows that match the search and have not ended, in start order.
+     * {@code imageUrl} is null when the Event has no image.
+     */
+    record EventSummary(long id, String name, String description, Genre genre, String imageUrl,
+                        List<ShowSummary> shows) {
+
+        EventSummary withShows(List<ShowSummary> shows) {
+            return new EventSummary(id, name, description, genre, imageUrl, List.copyOf(shows));
+        }
     }
 
     /** {@code salesOpen} is false from the Show's start time on, its Sales Cutoff, by the application Clock. */
@@ -31,7 +47,7 @@ final class CatalogueView {
     }
 
     /** {@code timeZone} is the IANA zone that Show times at this Venue are local to. */
-    record VenueRef(long id, String name, String timeZone) {
+    record VenueRef(long id, String name, String city, String address, String timeZone) {
     }
 
     /** The Show's category prices in whole dong. */

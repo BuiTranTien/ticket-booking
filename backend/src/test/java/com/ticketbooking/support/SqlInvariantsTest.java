@@ -184,8 +184,14 @@ class SqlInvariantsTest {
     }
 
     private long insertShow() {
-        long venue = jdbc.sql("insert into venue (name, time_zone) values ('Invariant Venue', 'UTC') returning id").query(Long.class).single();
-        long event = jdbc.sql("insert into event (name) values ('Invariant Event') returning id").query(Long.class).single();
+        long venue = jdbc.sql("""
+                        insert into venue (name, city, address, time_zone)
+                        values ('Invariant Venue', 'Invariant City', '1 Test Street', 'UTC') returning id""")
+                .query(Long.class).single();
+        long event = jdbc.sql("""
+                        insert into event (name, description, genre, status)
+                        values ('Invariant Event', 'For the invariant checks.', 'OTHER', 'PUBLISHED') returning id""")
+                .query(Long.class).single();
         return jdbc.sql("insert into show (event_id, venue_id, starts_at, ends_at) values (?, ?, ?, ?) returning id")
                 .params(event, venue, Timestamp.from(now.plus(Duration.ofDays(1))),
                         Timestamp.from(now.plus(Duration.ofDays(1)).plus(Duration.ofHours(2))))

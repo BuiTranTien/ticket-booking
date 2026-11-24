@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Two table-tennis paddles and a ball over a table">
+  <rect width="400" height="300" fill="#0f766e"/>
+  <polygon points="60,230 340,230 380,290 20,290" fill="#1d4ed8"/>
+  <line x1="200" y1="230" x2="200" y2="290" stroke="#fff" stroke-width="3"/>
+  <polygon points="60,230 340,230 380,290 20,290" fill="none" stroke="#fff" stroke-width="3"/>
+  <rect x="40" y="212" width="320" height="18" fill="#e2e8f0" opacity="0.85"/>
+  <g transform="rotate(-30 130 120)">
+    <circle cx="130" cy="110" r="48" fill="#dc2626"/>
+    <rect x="122" y="152" width="16" height="50" rx="5" fill="#92400e"/>
+  </g>
+  <g transform="rotate(30 280 110)">
+    <circle cx="280" cy="100" r="48" fill="#111827"/>
+    <rect x="272" y="142" width="16" height="50" rx="5" fill="#92400e"/>
+  </g>
+  <circle cx="205" cy="60" r="11" fill="#fff7ed"/>
+  <path d="M120 40q40-30 80 15" fill="none" stroke="#fff7ed" stroke-width="2" stroke-dasharray="4 6"/>
+</svg>
