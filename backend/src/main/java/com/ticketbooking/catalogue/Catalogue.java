@@ -21,15 +21,17 @@ class Catalogue {
     }
 
     /**
-     * A Venue of {@code rows} rows lettered from A, each numbered from 1 to {@code seatsPerRow};
-     * the first {@code premiumRows} rows are Premium and the rest Standard.
+     * A Venue in {@code city} at the street {@code address}, with {@code rows} rows lettered from A,
+     * each numbered from 1 to {@code seatsPerRow}; the first {@code premiumRows} rows are Premium and
+     * the rest Standard.
      */
-    long createVenue(String name, ZoneId timeZone, int rows, int seatsPerRow, int premiumRows) {
+    long createVenue(String name, String city, String address, ZoneId timeZone, int rows, int seatsPerRow,
+                     int premiumRows) {
         if (rows < 1 || rows > 26 || seatsPerRow < 1 || premiumRows < 0 || premiumRows > rows) {
             throw new IllegalArgumentException("Invalid Venue layout");
         }
-        long venue = jdbc.sql("insert into venue (name, time_zone) values (?, ?) returning id")
-                .params(name, timeZone.getId()).query(Long.class).single();
+        long venue = jdbc.sql("insert into venue (name, city, address, time_zone) values (?, ?, ?, ?) returning id")
+                .params(name, city, address, timeZone.getId()).query(Long.class).single();
         jdbc.sql("""
                         insert into seat (venue_id, label, row_label, seat_number, category)
                         select :venue, chr(64 + r.pos) || n.num, chr(64 + r.pos), n.num,
@@ -45,8 +47,13 @@ class Catalogue {
         return venue;
     }
 
-    long createEvent(String name) {
-        return jdbc.sql("insert into event (name) values (?) returning id").param(name).query(Long.class).single();
+    /** {@code imageUrl} may be null: the catalogue then shows a placeholder. */
+    long createEvent(String name, String description, Genre genre, String imageUrl, EventStatus status) {
+        return jdbc.sql("""
+                        insert into event (name, description, genre, image_url, status)
+                        values (?, ?, ?, ?, ?) returning id""")
+                .params(name, description, genre.name(), imageUrl, status.name())
+                .query(Long.class).single();
     }
 
     long createShow(long event, long venue, Instant startsAt, Instant endsAt, CategoryPrices prices) {

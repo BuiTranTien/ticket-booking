@@ -1,5 +1,7 @@
 package com.ticketbooking.hold;
 
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,7 +77,7 @@ class DemoProfileTest {
                         select ss.id from show_seat ss join seat st on st.id = ss.seat_id
                         join show s on s.id = ss.show_id join event e on e.id = s.event_id
                         join venue v on v.id = s.venue_id
-                        where e.name = 'Event 1' and v.name = 'Venue A' and st.label = ?""")
-                .param(label).query(Long.class).single();
+                        where e.name = ? and v.name = ? and st.label = ?""")
+                .params(EVENT_1, VENUE_A, label).query(Long.class).single();
     }
 }

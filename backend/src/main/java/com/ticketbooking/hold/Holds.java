@@ -304,9 +304,12 @@ public class Holds {
         return Optional.empty();
     }
 
-    /** Why the {@code requested} ShowSeats, of which {@code locked} exist, can never be a Hold. */
+    /**
+     * Why the {@code requested} ShowSeats, of which {@code locked} exist, can never be a Hold. A
+     * Draft Event's ShowSeats are answered exactly as if they did not exist (ADR 0007).
+     */
     private static Optional<String> invalidShowSeats(List<LockedSeat> locked, int requested) {
-        if (locked.size() != requested) {
+        if (locked.size() != requested || !locked.stream().allMatch(LockedSeat::published)) {
             return Optional.of("Some of these seats do not exist.");
         }
         long show = locked.getFirst().showId();
@@ -330,11 +333,19 @@ public class Holds {
         jdbc.sql("select id from customer where id = ? for no key update").param(customer).query(Long.class).single();
     }
 
-    /** Locks the existing ShowSeats among {@code sortedIds} in id order and returns them. */
+    /**
+     * Locks the existing ShowSeats among {@code sortedIds} in id order and returns them, each with
+     * whether its Show's Event is Published.
+     */
     private List<LockedSeat> lockShowSeats(List<Long> sortedIds) {
-        return jdbc.sql("select id, show_id from show_seat where id = any(?) order by id for no key update")
+        return jdbc.sql("""
+                        select ss.id, ss.show_id, e.status = 'PUBLISHED' as published
+                        from show_seat ss join show s on s.id = ss.show_id join event e on e.id = s.event_id
+                        where ss.id = any(?)
+                        order by ss.id
+                        for no key update of ss""")
                 .param(sortedIds.toArray(Long[]::new))
-                .query((rs, row) -> new LockedSeat(rs.getLong("id"), rs.getLong("show_id")))
+                .query((rs, row) -> new LockedSeat(rs.getLong("id"), rs.getLong("show_id"), rs.getBoolean("published")))
                 .list();
     }
 
@@ -445,6 +456,6 @@ public class Holds {
                 .list();
     }
 
-    private record LockedSeat(long id, long showId) {
+    private record LockedSeat(long id, long showId, boolean published) {
     }
 }

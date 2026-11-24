@@ -1,5 +1,9 @@
 package com.ticketbooking.order;
 
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_2;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_B;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,7 +61,7 @@ class CheckoutTest {
     @BeforeEach
     void startFromFreshData() {
         freshDatabase.reset();
-        show = showId("Event 1", "Venue A");
+        show = showId(EVENT_1, VENUE_A);
     }
 
     @Test
@@ -76,7 +80,7 @@ class CheckoutTest {
         assertThat(order.get("deadline").asString()).as("checkout never extends the deadline").isEqualTo(DEADLINE);
         assertThat(order.get("serverTime").asString()).isEqualTo("2030-01-01T09:02:00Z");
         assertThat(order.get("show").get("id").asLong()).isEqualTo(show);
-        assertThat(order.get("show").get("eventName").asString()).isEqualTo("Event 1");
+        assertThat(order.get("show").get("eventName").asString()).isEqualTo(EVENT_1);
         assertThat(labels(order)).containsExactly("A1", "A2", "C3");
         assertThat(prices(order)).containsExactly(250_000L, 250_000L, 150_000L);
         assertThat(order.get("total").asLong()).isEqualTo(650_000);
@@ -271,7 +275,7 @@ class CheckoutTest {
         BrowserSession customer = customers.signIn(CUSTOMER_1);
         JsonNode hold = acquire(customer, "A1");
         long id = checkout(customer, hold).body().get("id").asLong();
-        long otherShow = showId("Event 2", "Venue B");
+        long otherShow = showId(EVENT_2, VENUE_B);
 
         ApiResponse sameShow = acquireIds(customer, showSeatIds(show, "A5"));
         ApiResponse acrossShows = acquireIds(customer, showSeatIds(otherShow, "A1"));

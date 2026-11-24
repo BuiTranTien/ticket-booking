@@ -21,7 +21,7 @@ docker compose up --build
 docker compose -f compose.yaml -f compose.demo.yaml up --build
 ```
 
-Reset all data by recreating the database volume: `docker compose down -v`, then start again. This restores all 200 ShowSeats and both demo accounts. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
+Reset all data by recreating the database volume: `docker compose down -v`, then start again. This restores all 460 ShowSeats and both demo accounts. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
 
 ### Demo accounts
 

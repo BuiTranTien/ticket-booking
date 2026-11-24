@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="A train crossing a stage at night">
+  <rect width="400" height="300" fill="#1e1b4b"/>
+  <circle cx="320" cy="70" r="28" fill="#fef3c7"/>
+  <g fill="#fef3c7">
+    <circle cx="60" cy="50" r="2"/><circle cx="140" cy="30" r="1.5"/><circle cx="220" cy="60" r="2"/>
+    <circle cx="90" cy="110" r="1.5"/><circle cx="260" cy="25" r="1.5"/><circle cx="370" cy="140" r="2"/>
+  </g>
+  <path d="M0 0h60c-10 80-10 160 0 240H0z" fill="#7f1d1d"/>
+  <path d="M400 0h-60c10 80 10 160 0 240h60z" fill="#7f1d1d"/>
+  <rect y="240" width="400" height="60" fill="#3f2a1d"/>
+  <g>
+    <rect x="70" y="170" width="260" height="56" rx="8" fill="#334155"/>
+    <rect x="70" y="160" width="260" height="14" rx="6" fill="#475569"/>
+    <g fill="#fbbf24">
+      <rect x="88" y="182" width="34" height="22" rx="3"/>
+      <rect x="134" y="182" width="34" height="22" rx="3"/>
+      <rect x="180" y="182" width="34" height="22" rx="3"/>
+      <rect x="226" y="182" width="34" height="22" rx="3"/>
+      <rect x="272" y="182" width="34" height="22" rx="3"/>
+    </g>
+    <g fill="#0f172a"><circle cx="110" cy="230" r="10"/><circle cx="290" cy="230" r="10"/></g>
+  </g>
+  <rect y="238" width="400" height="4" fill="#94a3b8"/>
+</svg>

@@ -130,8 +130,129 @@ a {
   padding: 1rem 1rem 3rem;
 }
 
-.event h2 {
-  margin-bottom: 0.5rem;
+/* The catalogue: a search form, then one card per Event with its image, details and Shows. */
+.catalogue-search {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.catalogue-search label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.catalogue-search .search-keyword {
+  grid-column: 1 / -1;
+}
+
+.catalogue-search input,
+.catalogue-search select {
+  font: inherit;
+  font-weight: normal;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.search-actions button[type='submit'] {
+  font: inherit;
+  padding: 0.45rem 1.25rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.results-count {
+  color: var(--muted);
+}
+
+.event {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 1rem 1.25rem;
+  margin-bottom: 2rem;
+}
+
+@media (max-width: 640px) {
+  .event {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.event-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--past-bg);
+}
+
+/* An Event without an image: its Genre on a tinted panel. */
+.event-image.placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px dashed var(--border);
+}
+
+.event-body h2 {
+  margin: 0 0 0.25rem;
+}
+
+.event-description {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.badge.genre {
+  color: var(--accent);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1rem;
+}
+
+.pagination button {
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pagination button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .shows {

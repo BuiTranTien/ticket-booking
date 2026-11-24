@@ -1,5 +1,9 @@
 package com.ticketbooking.ticket;
 
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_2;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_B;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,8 +56,8 @@ class MyTicketsTest {
     void t04_my_tickets_lists_only_the_owners_tickets_grouped_by_show_and_order_newest_first() {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
         BrowserSession other = customers.signIn(CUSTOMER_2);
-        long firstShow = showId("Event 1", "Venue A");
-        long secondShow = showId("Event 2", "Venue B");
+        long firstShow = showId(EVENT_1, VENUE_A);
+        long secondShow = showId(EVENT_2, VENUE_B);
         long first = pay(owner, firstShow, "A1", "C3");
         clock.advance(Duration.ofMinutes(1));
         long second = pay(owner, secondShow, "B4");
@@ -68,8 +72,8 @@ class MyTicketsTest {
         assertThat(shows.valueStream().map(show -> show.get("show").get("id").asLong()))
                 .as("Shows by their newest Order").containsExactly(firstShow, secondShow);
         JsonNode group = shows.get(0);
-        assertThat(group.get("show").get("eventName").asString()).isEqualTo("Event 1");
-        assertThat(group.get("show").get("venueName").asString()).isEqualTo("Venue A");
+        assertThat(group.get("show").get("eventName").asString()).isEqualTo(EVENT_1);
+        assertThat(group.get("show").get("venueName").asString()).isEqualTo(VENUE_A);
         assertThat(group.get("show").get("venueTimeZone").asString()).isEqualTo("Asia/Ho_Chi_Minh");
         assertThat(group.get("show").get("startsAt").asString()).isEqualTo(startsAt(firstShow));
         assertThat(group.get("hasTakenPlace").asBoolean()).isFalse();
@@ -96,7 +100,7 @@ class MyTicketsTest {
     void t04_the_owner_only_ticket_api_returns_the_ticket_code_and_another_customers_ticket_is_the_same_not_found_as_an_unknown_one() {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
         BrowserSession other = customers.signIn(CUSTOMER_2);
-        long show = showId("Event 1", "Venue A");
+        long show = showId(EVENT_1, VENUE_A);
         long order = pay(owner, show, "C3");
         long ticket = jdbc.sql("select id from ticket where order_id = ?").param(order).query(Long.class).single();
 
@@ -115,8 +119,8 @@ class MyTicketsTest {
         assertThat(body.get("category").asString()).isEqualTo("STANDARD");
         assertThat(body.get("orderId").asLong()).isEqualTo(order);
         assertThat(body.get("show").get("id").asLong()).isEqualTo(show);
-        assertThat(body.get("show").get("eventName").asString()).isEqualTo("Event 1");
-        assertThat(body.get("show").get("venueName").asString()).isEqualTo("Venue A");
+        assertThat(body.get("show").get("eventName").asString()).isEqualTo(EVENT_1);
+        assertThat(body.get("show").get("venueName").asString()).isEqualTo(VENUE_A);
         assertThat(body.get("hasTakenPlace").asBoolean()).isFalse();
         assertThat(body.get("serverTime").asString()).isEqualTo(clock.instant().toString());
         assertThat(body.has("price")).as("no price on a Ticket").isFalse();
@@ -126,7 +130,7 @@ class MyTicketsTest {
 
     @Test
     void t03_from_the_shows_start_its_tickets_are_labelled_as_taken_place_and_stay_valid_and_openable() {
-        long show = showId("Event 1", "Venue A");
+        long show = showId(EVENT_1, VENUE_A);
         long order = pay(customers.signIn(CUSTOMER_1), show, "A1");
         long ticket = jdbc.sql("select id from ticket where order_id = ?").param(order).query(Long.class).single();
         String code = storedCode(ticket);

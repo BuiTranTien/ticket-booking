@@ -1,5 +1,9 @@
 package com.ticketbooking.ticket;
 
+import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
+import static com.ticketbooking.support.SeedCatalogue.EVENT_2;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
+import static com.ticketbooking.support.SeedCatalogue.VENUE_B;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static com.ticketbooking.support.TestCustomers.CUSTOMER_2;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,8 +52,8 @@ class TicketLookupTest {
 
     @Test
     void t01_every_sold_show_seat_has_exactly_one_ticket_whose_unique_code_resolves_to_it() {
-        long eventOneAtA = showId("Event 1", "Venue A");
-        long eventTwoAtB = showId("Event 2", "Venue B");
+        long eventOneAtA = showId(EVENT_1, VENUE_A);
+        long eventTwoAtB = showId(EVENT_2, VENUE_B);
         pay(customers.signIn(CUSTOMER_1), eventOneAtA, "A1", "A2", "C3");
         pay(customers.signIn(CUSTOMER_2), eventOneAtA, "E8");
         pay(customers.signIn(CUSTOMER_1), eventTwoAtB, "A1");
@@ -66,8 +70,8 @@ class TicketLookupTest {
 
     @Test
     void t02_a_ticket_code_resolves_to_exactly_one_valid_ticket_for_the_purchased_show_and_seat() {
-        long eventOneAtA = showId("Event 1", "Venue A");
-        long eventTwoAtB = showId("Event 2", "Venue B");
+        long eventOneAtA = showId(EVENT_1, VENUE_A);
+        long eventTwoAtB = showId(EVENT_2, VENUE_B);
         long first = pay(customers.signIn(CUSTOMER_1), eventOneAtA, "B4");
         long second = pay(customers.signIn(CUSTOMER_2), eventTwoAtB, "B4");
 
@@ -86,7 +90,7 @@ class TicketLookupTest {
 
     @Test
     void t02_an_unknown_code_or_a_ticket_reference_resolves_to_nothing() {
-        long order = pay(customers.signIn(CUSTOMER_1), showId("Event 1", "Venue A"), "A1");
+        long order = pay(customers.signIn(CUSTOMER_1), showId(EVENT_1, VENUE_A), "A1");
         String code = code(order);
 
         assertThat(tickets.resolve("not-a-ticket-code")).isEmpty();
