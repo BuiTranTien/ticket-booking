@@ -45,6 +45,7 @@ export function ShowPreviewPage({ showId }: { showId: number }) {
       <SeatMap
         seats={value.seats}
         salesOpen={value.salesOpen}
+        viewOnly
         selected={NOTHING}
         held={NOTHING}
         selectable={() => false}

@@ -29,7 +29,9 @@ export function App() {
 
   useEffect(restoreSession, [])
   // A new screen starts at its top, as a page load would.
-  useEffect(() => window.scrollTo(0, 0), [location.pathname])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
 
   return (
     <>

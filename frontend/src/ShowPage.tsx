@@ -452,6 +452,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
       <SeatMap
         seats={show.seats}
         salesOpen={show.salesOpen}
+        viewOnly={notCustomer}
         selected={selected}
         held={heldIds}
         selectable={selectable}
@@ -724,12 +725,15 @@ function newRequestId(): string {
 export function SeatMap({
   seats,
   salesOpen,
+  viewOnly = false,
   selected,
   held,
   selectable,
   onToggle,
 }: {
   seats: ShowSeatView[]
+  /** Nothing can be selected, but available seats keep their category's look: an Organizer's or Admin's view. */
+  viewOnly?: boolean
   /** False once the Show has started: the whole map is then shown closed for booking. */
   salesOpen: boolean
   selected: ReadonlySet<number>
@@ -746,7 +750,7 @@ export function SeatMap({
 
   return (
     <div
-      className={`seat-map${salesOpen ? '' : ' closed'}`}
+      className={`seat-map${salesOpen ? '' : ' closed'}${viewOnly ? ' view-only' : ''}`}
       role="group"
       aria-label={salesOpen ? 'Seat map' : 'Seat map, closed for booking'}
     >

@@ -443,6 +443,21 @@ a {
   cursor: not-allowed;
 }
 
+/* A seat map only to look at: available seats keep their category's colours. */
+.seat-map.view-only .seat.premium:not(.unavailable):disabled {
+  background: var(--premium-bg);
+  border-color: var(--premium);
+  color: var(--premium);
+  cursor: default;
+}
+
+.seat-map.view-only .seat.standard:not(.unavailable):disabled {
+  background: var(--standard-bg);
+  border-color: var(--standard);
+  color: var(--standard);
+  cursor: default;
+}
+
 .seat:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;

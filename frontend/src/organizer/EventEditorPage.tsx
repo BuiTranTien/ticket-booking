@@ -85,7 +85,6 @@ function EventEditor({ event, onChanged }: { event: OrganizerEvent; onChanged: (
       <section aria-labelledby="details-heading">
         <h2 id="details-heading">Details</h2>
         <EventForm
-          key={`${event.name}|${event.description}|${event.genre}`}
           initial={{ name: event.name, description: event.description, genre: event.genre }}
           submitLabel="Save details"
           published={event.status === 'PUBLISHED'}
@@ -131,7 +130,7 @@ function Publishing({ event, onChanged }: { event: OrganizerEvent; onChanged: (e
         <>
           <p>
             This Event is a Draft: only you can see it.
-            {!event.publishable && <> To publish it, add {event.missingForPublishing.join(', ')}.</>}
+            {!event.publishable && <> To publish it, add {inWords(event.missingForPublishing)}.</>}
           </p>
           <button
             type="button"
@@ -146,6 +145,11 @@ function Publishing({ event, onChanged }: { event: OrganizerEvent; onChanged: (e
       {error && <p role="alert">{error}</p>}
     </section>
   )
+}
+
+/** "a, b and c". */
+function inWords(items: string[]): string {
+  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 }
 
 /** The Event's name, description and Genre. A Published Event must keep a description and Genre. */
