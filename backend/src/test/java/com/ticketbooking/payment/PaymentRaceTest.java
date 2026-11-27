@@ -4,9 +4,11 @@ import static com.ticketbooking.support.SeedCatalogue.EVENT_1;
 import static com.ticketbooking.support.SeedCatalogue.VENUE_A;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ticketbooking.confirmation.OrderConfirmationSender;
 import com.ticketbooking.support.ApiClient.ApiResponse;
 import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.IntegrationTest;
+import com.ticketbooking.support.Mailbox;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.Race;
 import com.ticketbooking.support.Race.Outcomes;
@@ -47,11 +49,17 @@ class PaymentRaceTest {
     @Autowired
     MutableClock clock;
 
+    @Autowired
+    Mailbox mailbox;
+
+    @Autowired
+    OrderConfirmationSender sender;
+
     /** Every Hold acquired at the default instant of the test Clock ends five minutes later. */
     private static final Instant DEADLINE = MutableClock.DEFAULT_INSTANT.plus(Duration.ofMinutes(5));
 
     @Test
-    void r02_ten_confirmations_of_the_same_attempt_at_once_issue_exactly_one_ticket_per_show_seat() {
+    void r02_ten_confirmations_of_the_same_attempt_at_once_issue_one_ticket_per_show_seat_and_one_order_confirmation() {
         race.repeat(repetition -> {
             BrowserSession customer = newCustomer();
             long order = order(customer, "A1", "A2", "C3");
@@ -76,6 +84,10 @@ class PaymentRaceTest {
                     .containsExactlyElementsOf(List.of("A1", "A2", "C3").stream().map(this::showSeatId).sorted().toList());
             assertThat(jdbc.sql("select status from customer_order where id = ?").param(order)
                     .query(String.class).single()).isEqualTo("PAID");
+            assertThat(jdbc.sql("select count(*) from order_confirmation_outbox where order_id = ?").param(order)
+                    .query(Long.class).single()).as("exactly one Order Confirmation queued").isEqualTo(1);
+            sender.sendDue();
+            assertThat(mailbox.messages()).as("exactly one Order Confirmation sent").hasSize(1);
         });
     }
 

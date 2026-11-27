@@ -15,6 +15,15 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  # Order Confirmations go out over SMTP (ADR 0008): to Mailpit in Docker Compose, whose web UI
+  # shows them at http://localhost:8025.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
 
 server:
   # The browser app's nginx proxies /api; honour its X-Forwarded-* headers (e.g. in OpenAPI server URLs).
@@ -31,3 +40,15 @@ ticket-booking:
     # How long a Hold lasts from acquisition (ADR 0003), as an ISO-8601 duration. The agreed rule
     # is five minutes; the `demo` profile (application-demo.yaml) shortens it to watch expiry live.
     duration: PT5M
+  # Where the browser app is reached, for links in emails.
+  public-url: ${PUBLIC_URL:http://localhost:8081}
+  order-confirmation:
+    from: tickets@ticket-booking.local
+    schedule:
+      # Disabled only by tests, which run the sender themselves.
+      enabled: true
+      # How often the background sender looks for due Order Confirmations.
+      poll-interval: PT5S
+    # The wait before the first retry of a failed send; each further retry waits twice as long.
+    # A row is marked Failed after five attempts.
+    retry-delay: PT1M
