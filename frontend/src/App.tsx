@@ -1,21 +1,17 @@
-import { useEffect, useState } from 'react'
-import { currentEmail, logOut, restoreSession, useAuth } from './auth'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, Route, Routes, useLocation, useParams } from 'react-router'
+import { currentEmail, logOut, restoreSession, useAuth, type Role } from './auth'
 import { AccountPage } from './AccountPage'
 import { CataloguePage } from './CataloguePage'
 import { MyOrdersPage } from './MyOrdersPage'
 import { MyTicketsPage } from './MyTicketsPage'
-import {
-  accountPath,
-  currentPath,
-  myOrdersPath,
-  myTicketsPath,
-  onLinkClick,
-  registerPath,
-  signInPath,
-  useRoute,
-  type Route,
-} from './navigation'
 import { OrderPage } from './OrderPage'
+import { EventEditorPage, NewEventPage } from './organizer/EventEditorPage'
+import { EventListPage } from './organizer/EventListPage'
+import { EventRevenuePage } from './organizer/EventRevenuePage'
+import { EditShowPage, NewShowPage } from './organizer/ShowEditorPage'
+import { ShowPreviewPage } from './organizer/ShowPreviewPage'
+import { accountPath, myOrdersPath, myTicketsPath, organizerEventsPath, registerPath, signInPath } from './paths'
 import { PaymentPage } from './PaymentPage'
 import { RegisterPage } from './RegisterPage'
 import { ShowPage } from './ShowPage'
@@ -23,27 +19,29 @@ import { SignInPage } from './SignInPage'
 import { TicketPage } from './TicketPage'
 import { TicketsPage } from './TicketsPage'
 
+/** Screens and their paths (`paths.ts`). Booking screens are for Customers, the Organizer tools for Organizers (ADR 0006). */
 export function App() {
-  const route = useRoute()
   const auth = useAuth()
-  const signIn = signInPath(currentPath())
+  const location = useLocation()
+  const here = location.pathname + location.search
+  const signIn = signInPath(here)
+  const onSignInScreen = location.pathname === '/sign-in' || location.pathname === '/register'
 
   useEffect(restoreSession, [])
+  // A new screen starts at its top, as a page load would.
+  useEffect(() => window.scrollTo(0, 0), [location.pathname])
 
   return (
     <>
       <header className="app-header">
-        <a href="/" onClick={onLinkClick('/')} className="brand">
+        <Link to="/" className="brand">
           Ticket Booking
-        </a>
-        <AccountMenu route={route} />
+        </Link>
+        <AccountMenu here={here} onSignInScreen={onSignInScreen} />
       </header>
-      {auth.status === 'signedOut' && auth.notice && route.screen !== 'signIn' && route.screen !== 'register' && (
+      {auth.status === 'signedOut' && auth.notice && !onSignInScreen && (
         <p role="alert" className="session-notice">
-          {auth.notice}{' '}
-          <a href={signIn} onClick={onLinkClick(signIn)}>
-            Sign in
-          </a>
+          {auth.notice} <Link to={signIn}>Sign in</Link>
         </p>
       )}
       {auth.status === 'restoring' ? (
@@ -54,30 +52,131 @@ export function App() {
         // Keyed by who is signed in: switching accounts or logging out discards every screen's
         // private data, and the screens load again for the new account.
         <main className="app-main" key={currentEmail(auth) ?? 'anonymous'}>
-          {route.screen === 'catalogue' && <CataloguePage />}
-          {/* Keyed by Show so a different Show starts with its own selection. */}
-          {route.screen === 'show' && <ShowPage key={route.showId} showId={route.showId} />}
-          {route.screen === 'order' && <OrderPage key={route.orderId} orderId={route.orderId} />}
-          {route.screen === 'payment' && <PaymentPage key={route.attemptId} attemptId={route.attemptId} />}
-          {route.screen === 'tickets' && <TicketsPage key={route.orderId} orderId={route.orderId} />}
-          {route.screen === 'myOrders' && <MyOrdersPage />}
-          {route.screen === 'myTickets' && <MyTicketsPage />}
-          {route.screen === 'ticket' && <TicketPage key={route.ticketId} ticketId={route.ticketId} />}
-          {route.screen === 'signIn' && <SignInPage />}
-          {route.screen === 'register' && <RegisterPage />}
-          {route.screen === 'account' && <AccountPage />}
-          {route.screen === 'notFound' && (
-            <p role="alert">
-              This page does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
-            </p>
-          )}
+          <Routes>
+            <Route path="/" element={<CataloguePage />} />
+            <Route path="/shows/:id" element={<WithId render={(id) => <ShowPage key={id} showId={id} />} />} />
+            <Route path="/sign-in" element={<SignInPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/account" element={<AccountPage />} />
+            <Route path="/orders" element={<ForCustomers><MyOrdersPage /></ForCustomers>} />
+            <Route
+              path="/orders/:id"
+              element={<ForCustomers><WithId render={(id) => <OrderPage key={id} orderId={id} />} /></ForCustomers>}
+            />
+            <Route
+              path="/orders/:id/tickets"
+              element={<ForCustomers><WithId render={(id) => <TicketsPage key={id} orderId={id} />} /></ForCustomers>}
+            />
+            <Route
+              path="/payments/:id"
+              element={<ForCustomers><WithId render={(id) => <PaymentPage key={id} attemptId={id} />} /></ForCustomers>}
+            />
+            <Route path="/tickets" element={<ForCustomers><MyTicketsPage /></ForCustomers>} />
+            <Route
+              path="/tickets/:id"
+              element={<ForCustomers><WithId render={(id) => <TicketPage key={id} ticketId={id} />} /></ForCustomers>}
+            />
+            <Route path="/organizer" element={<ForOrganizers><EventListPage /></ForOrganizers>} />
+            <Route path="/organizer/events/new" element={<ForOrganizers><NewEventPage /></ForOrganizers>} />
+            <Route
+              path="/organizer/events/:id"
+              element={<ForOrganizers><WithId render={(id) => <EventEditorPage key={id} eventId={id} />} /></ForOrganizers>}
+            />
+            <Route
+              path="/organizer/events/:id/shows/new"
+              element={<ForOrganizers><WithId render={(id) => <NewShowPage key={id} eventId={id} />} /></ForOrganizers>}
+            />
+            <Route
+              path="/organizer/events/:id/revenue"
+              element={<ForOrganizers><WithId render={(id) => <EventRevenuePage key={id} eventId={id} />} /></ForOrganizers>}
+            />
+            <Route
+              path="/organizer/shows/:id"
+              element={<ForOrganizers><WithId render={(id) => <ShowPreviewPage key={id} showId={id} />} /></ForOrganizers>}
+            />
+            <Route
+              path="/organizer/shows/:id/edit"
+              element={<ForOrganizers><WithId render={(id) => <EditShowPage key={id} showId={id} />} /></ForOrganizers>}
+            />
+            <Route path="*" element={<PageNotFound />} />
+          </Routes>
         </main>
       )}
     </>
   )
 }
 
-function AccountMenu({ route }: { route: Route }) {
+/** The screen for the numeric `:id` in its path; any other `:id` is a page that does not exist. */
+function WithId({ render }: { render: (id: number) => ReactNode }) {
+  const { id } = useParams()
+  return id && /^\d+$/.test(id) ? render(Number(id)) : <PageNotFound />
+}
+
+function PageNotFound() {
+  return (
+    <p role="alert">
+      This page does not exist. <Link to="/">See all Events</Link>
+    </p>
+  )
+}
+
+/**
+ * Booking screens: only Customers book (ADR 0006). Signed out, the screen itself asks to sign in;
+ * an Organizer or Admin is told the screen is not for them instead of seeing the server's refusal.
+ */
+function ForCustomers({ children }: { children: ReactNode }) {
+  return (
+    <RoleGuard role="CUSTOMER" signedOut={children} refusal="Only Customers book Tickets, so this page is not for your account.">
+      {children}
+    </RoleGuard>
+  )
+}
+
+/** The Organizer tools: only for an Organizer, who must sign in first. */
+function ForOrganizers({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const signIn = signInPath(location.pathname + location.search)
+  return (
+    <RoleGuard
+      role="ORGANIZER"
+      signedOut={
+        <p>
+          <Link to={signIn}>Sign in</Link> as an Organizer to manage Events.
+        </p>
+      }
+      refusal="These pages are for Organizers only."
+    >
+      {children}
+    </RoleGuard>
+  )
+}
+
+function RoleGuard({
+  role,
+  signedOut,
+  refusal,
+  children,
+}: {
+  role: Role
+  signedOut: ReactNode
+  refusal: string
+  children: ReactNode
+}) {
+  const auth = useAuth()
+  if (auth.status !== 'signedIn') {
+    return <>{signedOut}</>
+  }
+  if (auth.account.role !== role) {
+    return (
+      <p role="alert">
+        {refusal} <Link to="/">See all Events</Link>
+      </p>
+    )
+  }
+  return <>{children}</>
+}
+
+function AccountMenu({ here, onSignInScreen }: { here: string; onSignInScreen: boolean }) {
   const auth = useAuth()
   const [error, setError] = useState<string>()
 
@@ -91,17 +190,19 @@ function AccountMenu({ route }: { route: Route }) {
   }
 
   if (auth.status === 'signedIn') {
+    const { role } = auth.account
     return (
       <span className="account">
-        <a href={myOrdersPath()} onClick={onLinkClick(myOrdersPath())}>
-          My orders
-        </a>
-        <a href={myTicketsPath()} onClick={onLinkClick(myTicketsPath())}>
-          My tickets
-        </a>
-        <a className="account-email" href={accountPath()} onClick={onLinkClick(accountPath())}>
+        {role === 'CUSTOMER' && (
+          <>
+            <Link to={myOrdersPath()}>My orders</Link>
+            <Link to={myTicketsPath()}>My tickets</Link>
+          </>
+        )}
+        {role === 'ORGANIZER' && <Link to={organizerEventsPath()}>My events</Link>}
+        <Link className="account-email" to={accountPath()}>
           {auth.account.email}
-        </a>
+        </Link>
         <button type="button" className="link" onClick={() => void logOutHere()}>
           Log out
         </button>
@@ -109,17 +210,11 @@ function AccountMenu({ route }: { route: Route }) {
       </span>
     )
   }
-  if (auth.status === 'signedOut' && route.screen !== 'signIn' && route.screen !== 'register') {
-    const signIn = signInPath(currentPath())
-    const register = registerPath(currentPath())
+  if (auth.status === 'signedOut' && !onSignInScreen) {
     return (
       <span className="account">
-        <a href={signIn} onClick={onLinkClick(signIn)}>
-          Sign in
-        </a>
-        <a href={register} onClick={onLinkClick(register)}>
-          Register
-        </a>
+        <Link to={signInPath(here)}>Sign in</Link>
+        <Link to={registerPath(here)}>Register</Link>
       </span>
     )
   }

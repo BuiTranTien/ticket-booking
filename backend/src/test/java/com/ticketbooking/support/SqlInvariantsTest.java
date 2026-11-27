@@ -189,8 +189,9 @@ class SqlInvariantsTest {
                         values ('Invariant Venue', 'Invariant City', '1 Test Street', 'UTC') returning id""")
                 .query(Long.class).single();
         long event = jdbc.sql("""
-                        insert into event (name, description, genre, status)
-                        values ('Invariant Event', 'For the invariant checks.', 'OTHER', 'PUBLISHED') returning id""")
+                        insert into event (organizer_id, name, description, genre, status)
+                        values ((select min(id) from account where role = 'ORGANIZER'), 'Invariant Event',
+                                'For the invariant checks.', 'OTHER', 'PUBLISHED') returning id""")
                 .query(Long.class).single();
         return jdbc.sql("insert into show (event_id, venue_id, starts_at, ends_at) values (?, ?, ?, ?) returning id")
                 .params(event, venue, Timestamp.from(now.plus(Duration.ofDays(1))),

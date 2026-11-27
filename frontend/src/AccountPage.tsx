@@ -1,7 +1,8 @@
+import { Link } from 'react-router'
 import { useState, type FormEvent } from 'react'
 import { changePassword, FormError, useAuth } from './auth'
 import { FieldError } from './FieldError'
-import { accountPath, onLinkClick, signInPath } from './navigation'
+import { accountPath, signInPath } from './paths'
 import { errorMessage } from './useRemote'
 
 /** The signed-in Account's details, and changing its password. */
@@ -12,9 +13,9 @@ export function AccountPage() {
     const signIn = signInPath(accountPath())
     return (
       <p>
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>{' '}
+        </Link>{' '}
         to see your account.
       </p>
     )

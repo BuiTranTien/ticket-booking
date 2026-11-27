@@ -1,3 +1,4 @@
+import { Link, useNavigate } from 'react-router'
 import { useCallback, useState } from 'react'
 import {
   acquireHold,
@@ -18,7 +19,7 @@ import { currentEmail, useAuth } from './auth'
 import { Countdown, SeatList, Total } from './BookingSummary'
 import { categoryName, formatShowTime, formatVnd } from './format'
 import { announceReservationChange, useCurrentHold } from './holds'
-import { navigate, onLinkClick, orderPath, showPath, signInPath } from './navigation'
+import { orderPath, showPath, signInPath } from './paths'
 import { useCurrentOrder } from './orders'
 import { useSeatSelection } from './selection'
 import { errorMessage, useRemote } from './useRemote'
@@ -32,13 +33,13 @@ export function ShowPage({ showId }: { showId: number }) {
 
   return (
     <>
-      <a href="/" onClick={onLinkClick('/')}>
+      <Link to="/">
         ← All Events
-      </a>
+      </Link>
       {show.kind === 'loading' && <p>Loading the seat map…</p>}
       {show.kind === 'failed' &&
         (show.error instanceof NotFoundError ? (
-          <p role="alert">This Show does not exist.</p>
+          <UnlistedShow showId={showId} />
         ) : (
           <p role="alert">
             Could not load the seat map: {errorMessage(show.error)}{' '}
@@ -49,6 +50,64 @@ export function ShowPage({ showId }: { showId: number }) {
         ))}
       {show.kind === 'loaded' && <SeatSelection show={show.value} onRefresh={reload} />}
     </>
+  )
+}
+
+/**
+ * A Show the public cannot open: it does not exist, or its Event was unpublished (ADR 0007). A
+ * Customer whose Hold is for it keeps that Hold until its deadline and can still check it out here;
+ * a Pending Order has its own screen.
+ */
+function UnlistedShow({ showId }: { showId: number }) {
+  const auth = useAuth()
+  const navigate = useNavigate()
+  const customer = auth.status === 'signedIn' && auth.account.role === 'CUSTOMER'
+  const noop = useCallback(() => {}, [])
+  const current = useCurrentHold(customer, noop)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string>()
+  const hold = current.state.kind === 'loaded' ? current.state.value : null
+
+  if (hold === null || hold.show.id !== showId || hold.status !== 'ACTIVE') {
+    return <p role="alert">This Show does not exist.</p>
+  }
+
+  async function checkout(target: Hold) {
+    setBusy(true)
+    setMessage(undefined)
+    try {
+      const result = await checkoutHold(target.id, target.revision)
+      if (result.kind === 'created' || result.kind === 'retried') {
+        announceReservationChange()
+        navigate(orderPath(result.order.id))
+      } else {
+        current.set(result.kind === 'stale' ? result.hold : null)
+        setMessage(result.message)
+      }
+    } catch (error) {
+      setMessage(`Could not check out: ${errorMessage(error)}.`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="selection" aria-live="polite">
+      <h1>{hold.show.eventName}</h1>
+      <p className="show-meta">
+        {hold.show.venueName} · {formatShowTime(hold.show.startsAt, hold.show.endsAt, hold.show.venueTimeZone)}
+      </p>
+      <p role="status">
+        This Show is no longer listed, so no new seats can be held. Your Hold still stands until its deadline.
+      </p>
+      <Countdown of={hold} onExpired={() => current.reload()} />
+      <SeatList seats={hold.seats} />
+      <Total count={hold.seats.length} amount={hold.seats.reduce((sum, seat) => sum + seat.price, 0)} />
+      {message && <p role="alert">{message}</p>}
+      <button type="button" className="primary" disabled={busy} onClick={() => void checkout(hold)}>
+        {busy ? 'Checking out…' : 'Check out'}
+      </button>
+    </section>
   )
 }
 
@@ -84,8 +143,11 @@ function changeOf(hold: Hold): Change {
  * that Order is their one reservation and no seats can be held.
  */
 function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () => void }) {
+  const navigate = useNavigate()
   const auth = useAuth()
-  const signedIn = auth.status === 'signedIn'
+  // Only Customers book (ADR 0006): an Organizer or Admin sees the seat map but cannot select seats.
+  const signedIn = auth.status === 'signedIn' && auth.account.role === 'CUSTOMER'
+  const notCustomer = auth.status === 'signedIn' && !signedIn
   const current = useCurrentHold(signedIn, onRefresh)
   const currentOrder = useCurrentOrder(signedIn)
   const [selected, setSelected] = useSeatSelection(show.id, currentEmail(auth))
@@ -106,7 +168,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
   // Show has started (its Sales Cutoff), or while a Pending Order is the Customer's reservation, no
   // seat can be selected at all.
   const selectable = (seat: ShowSeatView) =>
-    show.salesOpen && pendingOrder === null && (seat.available || (changing !== undefined && heldIds.has(seat.id)))
+    show.salesOpen && !notCustomer && pendingOrder === null && (seat.available || (changing !== undefined && heldIds.has(seat.id)))
 
   // Seats that became unavailable after a refresh drop out of the selection.
   const selection = show.seats.filter((seat) => selectable(seat) && selected.has(seat.id))
@@ -363,6 +425,12 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
         </p>
       )}
 
+      {notCustomer && (
+        <p className="hint" role="status">
+          Only Customers can hold seats, so the seat map is for viewing only with this account.
+        </p>
+      )}
+
       <ul className="legend" aria-label="Legend">
         <li>
           <span className="seat premium" aria-hidden="true" /> Premium {formatVnd(show.prices.premium)}
@@ -483,9 +551,9 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
                 </p>
                 {auth.status === 'signedOut' && (
                   <p>
-                    <a href={signIn} onClick={onLinkClick(signIn)}>
+                    <Link to={signIn}>
                       Sign in to hold these seats
-                    </a>{' '}
+                    </Link>{' '}
                     — your selection stays.
                   </p>
                 )}
@@ -599,9 +667,9 @@ function OtherShowHold({
     <p className="other-hold" role="status">
       You have a Hold on {hold.seats.length} {hold.seats.length === 1 ? 'seat' : 'seats'} for {hold.show.eventName} at{' '}
       {hold.show.venueName}, <Countdown of={hold} onExpired={onExpired} /> left.{' '}
-      <a href={path} onClick={onLinkClick(path)}>
+      <Link to={path}>
         Go to your Hold
-      </a>
+      </Link>
       {canMoveHere ? ', or select seats here to move your Hold to this Show with the same deadline.' : '.'}
     </p>
   )
@@ -617,9 +685,9 @@ function PendingOrderNotice({ order, onExpired }: { order: Order; onExpired: (or
     <p className="other-hold" role="status">
       You have a Pending Order for {order.seats.length} {order.seats.length === 1 ? 'seat' : 'seats'} for{' '}
       {order.show.eventName} at {order.show.venueName}, <Countdown of={order} onExpired={onExpired} /> left.{' '}
-      <a href={path} onClick={onLinkClick(path)}>
+      <Link to={path}>
         Go to your Order
-      </a>
+      </Link>
       . To hold other seats, cancel it first.
     </p>
   )
@@ -653,7 +721,7 @@ function newRequestId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-function SeatMap({
+export function SeatMap({
   seats,
   salesOpen,
   selected,

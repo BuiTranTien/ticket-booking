@@ -1,8 +1,9 @@
+import { Link } from 'react-router'
 import { useCallback } from 'react'
 import { fetchOrderTickets, NotFoundError } from './api'
 import { useAuth } from './auth'
 import { categoryName, formatShowTime } from './format'
-import { myTicketsPath, onLinkClick, orderPath, orderTicketsPath, signInPath, ticketPath } from './navigation'
+import { myTicketsPath, orderPath, orderTicketsPath, signInPath, ticketPath } from './paths'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -15,9 +16,9 @@ export function TicketsPage({ orderId }: { orderId: number }) {
     const signIn = signInPath(orderTicketsPath(orderId))
     return (
       <p>
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>{' '}
+        </Link>{' '}
         to see your Tickets.
       </p>
     )
@@ -32,7 +33,7 @@ function SignedInTickets({ orderId }: { orderId: number }) {
   if (issued.kind === 'failed') {
     return issued.error instanceof NotFoundError ? (
       <p role="alert">
-        This Order does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+        This Order does not exist. <Link to="/">See all Events</Link>
       </p>
     ) : (
       <p role="alert">
@@ -70,25 +71,25 @@ function SignedInTickets({ orderId }: { orderId: number }) {
                   <span>
                     Ticket reference <strong className="ticket-reference">{ticket.reference}</strong>
                   </span>
-                  <a href={ticketPath(ticket.id)} onClick={onLinkClick(ticketPath(ticket.id))}>
+                  <Link to={ticketPath(ticket.id)}>
                     Show QR
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
             <p className="hint">
               The reference is for talking about a Ticket; it cannot be used in place of the Ticket's QR code.{' '}
-              <a href={myTicketsPath()} onClick={onLinkClick(myTicketsPath())}>
+              <Link to={myTicketsPath()}>
                 See all my tickets
-              </a>
+              </Link>
             </p>
           </>
         ) : (
           <p role="alert" className="hold-message">
             This Order has not been paid, so it has no Tickets.{' '}
-            <a href={orderPath(order.id)} onClick={onLinkClick(orderPath(order.id))}>
+            <Link to={orderPath(order.id)}>
               See your Order
-            </a>
+            </Link>
           </p>
         )}
       </section>

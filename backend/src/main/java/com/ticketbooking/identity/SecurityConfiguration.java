@@ -15,9 +15,12 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Public discovery, private booking (ADR 0002). Browsing, the API documentation, registration and
- * the sign-in endpoints are open; every other endpoint requires the Bearer access token of an
- * active session, so a booking action added later is private unless it is deliberately opened here.
+ * Public discovery, private booking (ADR 0002), each Role to its own endpoints (ADR 0006).
+ * Browsing, Event images, the API documentation, registration and the sign-in endpoints are open;
+ * every other endpoint requires the Bearer access token of an active session, so an action added
+ * later is private unless it is deliberately opened here. Only Customers reach the booking
+ * endpoints (Holds, Orders, payments, Tickets) and only Organizers the Organizer endpoints; any
+ * other Role gets 403.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -33,13 +36,18 @@ class SecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events", "/api/cities", "/api/shows/*", "/api/system/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/docs", "/api/docs/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/images/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/sign-in", "/api/auth/refresh",
                                 "/api/auth/logout")
                         .permitAll()
+                        .requestMatchers("/api/holds", "/api/holds/**", "/api/orders", "/api/orders/**",
+                                "/api/payment-attempts/**", "/api/tickets", "/api/tickets/**")
+                        .hasRole(Role.CUSTOMER.name())
+                        .requestMatchers("/api/organizer/**").hasRole(Role.ORGANIZER.name())
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.bearerTokenResolver(bearerTokenOutsideSignIn()).jwt(jwt -> jwt
                         .decoder(accessTokenDecoder)
-                        .jwtAuthenticationConverter(token -> new CustomerAuthentication(AccessTokens.customer(token)))))
+                        .jwtAuthenticationConverter(token -> new AccountAuthentication(AccessTokens.account(token)))))
                 .build();
     }
 

@@ -230,7 +230,7 @@ Cancelling releases the seats at once and rejects the payment still open for it 
 
 ## Reset
 
-Recreating the database volume re-seeds everything: all 460 ShowSeats of the nine Shows available, both Customer accounts, and no Holds, Orders or Tickets. Mailpit keeps its emails only until its container stops, so the same commands empty it too.
+Recreating the database volume re-seeds everything: all 460 ShowSeats of the nine Shows available, the demo accounts (both Customers, both Organizers and the Admin), no uploaded Event images, and no Holds, Orders or Tickets. Mailpit keeps its emails only until its container stops, so the same commands empty it too.
 
 ```bash
 docker compose down -v

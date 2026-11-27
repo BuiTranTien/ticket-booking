@@ -2,6 +2,7 @@ package com.ticketbooking.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.HttpCookie;
@@ -10,9 +11,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.core.env.Environment;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -62,6 +65,44 @@ public final class ApiClient {
         return new ApiResponse(response.statusCode(), text.isBlank() ? null : JSON.readTree(text), response.headers());
     }
 
+    /**
+     * A {@code multipart/form-data} POST with one file, as a browser form upload sends it;
+     * {@code headers} are added as given.
+     */
+    public ApiResponse upload(String path, String field, String filename, String contentType, byte[] file,
+                              Map<String, String> headers) {
+        String boundary = "----test-" + UUID.randomUUID();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.writeBytes(("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"" + field + "\"; filename=\"" + filename + "\"\r\n"
+                + "Content-Type: " + contentType + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.writeBytes(file);
+        body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri(path))
+                .header("Accept", "application/json")
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
+        headers.forEach(request::header);
+        HttpResponse<String> response = send(request);
+        String text = response.body();
+        return new ApiResponse(response.statusCode(), text.isBlank() ? null : JSON.readTree(text), response.headers());
+    }
+
+    /** A GET for a binary resource, such as a stored image. */
+    public BinaryResponse getBytes(String path) {
+        try {
+            HttpResponse<byte[]> response = http.send(HttpRequest.newBuilder(uri(path)).GET()
+                    .timeout(Duration.ofSeconds(30)).build(), HttpResponse.BodyHandlers.ofByteArray());
+            return new BinaryResponse(response.statusCode(), response.headers().firstValue("Content-Type").orElse(null),
+                    response.body());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while calling the API", e);
+        }
+    }
+
     /** Signs in through the API and returns the new session; fails the test if sign-in is refused. */
     public BrowserSession signIn(String email, String password) {
         ApiResponse response = post("/api/auth/sign-in", Map.of("email", email, "password", password));
@@ -108,6 +149,9 @@ public final class ApiClient {
                     .filter(cookie -> cookie.getName().equals(name))
                     .findFirst();
         }
+    }
+
+    public record BinaryResponse(int status, String contentType, byte[] body) {
     }
 
     /** {@code path} is where the response came from after following redirects. */

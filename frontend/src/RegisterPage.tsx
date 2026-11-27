@@ -1,7 +1,8 @@
+import { Link, useNavigate } from 'react-router'
 import { useState, type FormEvent } from 'react'
 import { FormError, register, useAuth } from './auth'
 import { FieldError } from './FieldError'
-import { navigate, onLinkClick, signInNext, signInPath } from './navigation'
+import { signInNext, signInPath } from './paths'
 import { errorMessage } from './useRemote'
 
 /**
@@ -9,6 +10,7 @@ import { errorMessage } from './useRemote'
  * visitor came from. There is no email verification and no password recovery.
  */
 export function RegisterPage() {
+  const navigate = useNavigate()
   const auth = useAuth()
   const [email, setEmail] = useState('')
   const [fullName, setFullName] = useState('')
@@ -21,9 +23,9 @@ export function RegisterPage() {
     return (
       <p>
         You are signed in as {auth.account.email}.{' '}
-        <a href={next} onClick={onLinkClick(next)}>
+        <Link to={next}>
           Continue
-        </a>
+        </Link>
       </p>
     )
   }
@@ -48,9 +50,9 @@ export function RegisterPage() {
       <h1>Register</h1>
       <p>
         Already registered?{' '}
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>
+        </Link>
       </p>
       <label>
         Full name

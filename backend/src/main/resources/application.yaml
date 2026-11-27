@@ -15,6 +15,11 @@ spring:
           time_zone: UTC
   flyway:
     locations: classpath:db/migration
+  # Event images are at most 5 MB (ADR 0009); a larger file is refused while it is read.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   # Order Confirmations go out over SMTP (ADR 0008): to Mailpit in Docker Compose, whose web UI
   # shows them at http://localhost:8025.
   mail:
@@ -40,6 +45,10 @@ ticket-booking:
     # How long a Hold lasts from acquisition (ADR 0003), as an ISO-8601 duration. The agreed rule
     # is five minutes; the `demo` profile (application-demo.yaml) shortens it to watch expiry live.
     duration: PT5M
+  images:
+    # The local image store's directory (ADR 0009), unless CLOUDINARY_URL is set. In Docker Compose
+    # a volume shared with nginx, which serves it under /images/.
+    directory: ${IMAGES_DIRECTORY:${java.io.tmpdir}/ticket-booking/images}
   # Where the browser app is reached, for links in emails.
   public-url: ${PUBLIC_URL:http://localhost:8081}
   order-confirmation:

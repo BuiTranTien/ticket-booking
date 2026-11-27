@@ -1,8 +1,9 @@
+import { Link, useNavigate } from 'react-router'
 import { useEffect } from 'react'
 import { NotFoundError } from './api'
 import { useAuth } from './auth'
 import { categoryName, formatShowTime, ticketStatusName } from './format'
-import { myTicketsPath, navigate, onLinkClick, signInPath, ticketPath } from './navigation'
+import { myTicketsPath, signInPath, ticketPath } from './paths'
 import { QrCode, useOwnedTicket } from './TicketQr'
 import { errorMessage } from './useRemote'
 
@@ -16,9 +17,9 @@ export function TicketPage({ ticketId }: { ticketId: number }) {
     const signIn = signInPath(ticketPath(ticketId))
     return (
       <p>
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>{' '}
+        </Link>{' '}
         to see your Ticket.
       </p>
     )
@@ -27,6 +28,7 @@ export function TicketPage({ ticketId }: { ticketId: number }) {
 }
 
 function SignedInTicket({ ticketId }: { ticketId: number }) {
+  const navigate = useNavigate()
   const [ticket, reload] = useOwnedTicket(ticketId)
   const close = myTicketsPath()
 
@@ -38,15 +40,15 @@ function SignedInTicket({ ticketId }: { ticketId: number }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [close])
+  }, [close, navigate])
 
   if (ticket.kind === 'failed') {
     return ticket.error instanceof NotFoundError ? (
       <p role="alert">
         This Ticket does not exist.{' '}
-        <a href={close} onClick={onLinkClick(close)}>
+        <Link to={close}>
           See my tickets
-        </a>
+        </Link>
       </p>
     ) : (
       <p role="alert">
@@ -76,9 +78,9 @@ function SignedInTicket({ ticketId }: { ticketId: number }) {
           <span className="badge valid">{ticketStatusName(status)}</span>
         </p>
         {hasTakenPlace && <p className="taken-place">Show has taken place</p>}
-        <a href={close} onClick={onLinkClick(close)} className="ticket-close">
+        <Link to={close} className="ticket-close">
           Close
-        </a>
+        </Link>
       </div>
     </div>
   )

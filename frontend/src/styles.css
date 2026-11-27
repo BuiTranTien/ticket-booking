@@ -734,3 +734,95 @@ span.taken-place {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* --- Organizer tools ------------------------------------------------------------------------ */
+
+.organizer-form {
+  max-width: 32rem;
+}
+
+.organizer-form fieldset {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.organizer-form textarea,
+.organizer-form select {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.organizer-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.organizer-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.organizer-table th,
+.organizer-table td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.organizer-table tfoot th,
+.organizer-table tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.badge.status-draft {
+  color: var(--past);
+  background: var(--past-bg);
+}
+
+.badge.status-published {
+  color: var(--standard);
+  background: var(--standard-bg);
+}
+
+.organizer-image {
+  max-width: 24rem;
+}
+
+.upload {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+.publishing {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+@media (max-width: 40rem) {
+  .organizer-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

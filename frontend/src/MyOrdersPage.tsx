@@ -1,8 +1,9 @@
+import { Link } from 'react-router'
 import { useState } from 'react'
 import { fetchOrderHistory, ORDER_STATUSES, type OrderStatus, type OrderSummary } from './api'
 import { useAuth } from './auth'
 import { formatShowTime, formatVnd, orderStatusName } from './format'
-import { myOrdersPath, onLinkClick, orderPath, orderTicketsPath, signInPath } from './navigation'
+import { myOrdersPath, orderPath, orderTicketsPath, signInPath } from './paths'
 import { errorMessage, useRemote } from './useRemote'
 
 /** What the history shows: Orders in one status, or all of them, one page (from 0) at a time. */
@@ -23,9 +24,9 @@ export function MyOrdersPage() {
     const signIn = signInPath(myOrdersPath())
     return (
       <p>
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>{' '}
+        </Link>{' '}
         to see your Orders.
       </p>
     )
@@ -75,7 +76,7 @@ function SignedInMyOrders() {
               <p>You have no {orderStatusName(view.status)} Orders.</p>
             ) : (
               <p>
-                You have no Orders yet. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+                You have no Orders yet. <Link to="/">See all Events</Link>
               </p>
             )
           ) : (
@@ -147,9 +148,9 @@ function OrderEntry({ order }: { order: OrderSummary }) {
   return (
     <li className="selection order-entry">
       <h2>
-        <a href={open} onClick={onLinkClick(open)}>
+        <Link to={open}>
           {show.eventName}
-        </a>
+        </Link>
       </h2>
       <p className="show-meta">
         {show.venueName} · {formatShowTime(show.startsAt, show.endsAt, show.venueTimeZone)}
@@ -160,9 +161,9 @@ function OrderEntry({ order }: { order: OrderSummary }) {
         <strong>{formatVnd(order.total)}</strong>
       </p>
       <p className="hint">{happened(order)}</p>
-      <a href={open} onClick={onLinkClick(open)} aria-label={`${action}: Order ${order.id}`}>
+      <Link to={open} aria-label={`${action}: Order ${order.id}`}>
         {action}
-      </a>
+      </Link>
     </li>
   )
 }

@@ -1,10 +1,12 @@
+import { Link, useNavigate } from 'react-router'
 import { useState, type FormEvent } from 'react'
 import { signIn, SignInError, useAuth } from './auth'
-import { navigate, onLinkClick, registerPath, signInNext } from './navigation'
+import { registerPath, signInNext } from './paths'
 import { errorMessage } from './useRemote'
 
 /** Email and password sign-in, with a link to register for visitors without an Account. */
 export function SignInPage() {
+  const navigate = useNavigate()
   const auth = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -16,9 +18,9 @@ export function SignInPage() {
     return (
       <p>
         You are signed in as {auth.account.email}.{' '}
-        <a href={next} onClick={onLinkClick(next)}>
+        <Link to={next}>
           Continue
-        </a>
+        </Link>
       </p>
     )
   }
@@ -44,9 +46,9 @@ export function SignInPage() {
       {auth.status === 'signedOut' && auth.notice && <p role="status">{auth.notice}</p>}
       <p>
         No account yet?{' '}
-        <a href={register} onClick={onLinkClick(register)}>
+        <Link to={register}>
           Register
-        </a>
+        </Link>
       </p>
       <label>
         Email

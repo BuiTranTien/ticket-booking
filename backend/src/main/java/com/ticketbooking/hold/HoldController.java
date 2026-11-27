@@ -4,7 +4,7 @@ import com.ticketbooking.hold.Holds.Acquisition;
 import com.ticketbooking.hold.Holds.Cancellation;
 import com.ticketbooking.hold.Holds.Replacement;
 import com.ticketbooking.hold.Holds.SeatRef;
-import com.ticketbooking.identity.SignedInCustomer;
+import com.ticketbooking.identity.SignedInAccount;
 import com.ticketbooking.shared.web.ApiError;
 import com.ticketbooking.shared.web.NotFound;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,7 +43,7 @@ class HoldController {
     @PostMapping
     @Operation(summary = "Acquire a Hold on one to six ShowSeats of one Show for the Hold duration (five minutes by default), all or nothing")
     ResponseEntity<?> acquire(@Valid @RequestBody AcquireRequest request,
-                              @AuthenticationPrincipal SignedInCustomer customer) {
+                              @AuthenticationPrincipal SignedInAccount customer) {
         Acquisition acquisition = holds.acquire(customer.id(), request.requestId(), request.showSeatIds());
         return switch (acquisition) {
             case Acquisition.Acquired(HoldView hold) ->
@@ -65,20 +65,20 @@ class HoldController {
 
     @GetMapping("/current")
     @Operation(summary = "The signed-in Customer's active Hold with its deadline, or 204 No Content if there is none")
-    ResponseEntity<HoldView> current(@AuthenticationPrincipal SignedInCustomer customer) {
+    ResponseEntity<HoldView> current(@AuthenticationPrincipal SignedInAccount customer) {
         return holds.current(customer.id()).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @GetMapping("/{holdId}")
     @Operation(summary = "One of the signed-in Customer's Holds in its current state: active, cancelled or expired")
-    HoldView hold(@PathVariable long holdId, @AuthenticationPrincipal SignedInCustomer customer) {
+    HoldView hold(@PathVariable long holdId, @AuthenticationPrincipal SignedInAccount customer) {
         return holds.find(customer.id(), holdId).orElseThrow(NotFound::new);
     }
 
     @PostMapping("/{holdId}/cancel")
     @Operation(summary = "Cancel a Hold made at the given revision and release its ShowSeats at once; a cancelled or expired Hold is returned unchanged")
     ResponseEntity<?> cancel(@PathVariable long holdId, @Valid @RequestBody CancelRequest request,
-                             @AuthenticationPrincipal SignedInCustomer customer) {
+                             @AuthenticationPrincipal SignedInAccount customer) {
         return switch (holds.cancel(customer.id(), holdId, request.revision())) {
             case Cancellation.Cancelled(HoldView hold) -> ResponseEntity.ok(hold);
             case Cancellation.Stale(HoldView hold) -> conflict(stale(hold));
@@ -89,7 +89,7 @@ class HoldController {
     @PostMapping("/{holdId}/replace")
     @Operation(summary = "Replace the selection of an active Hold made at the given revision with one to six ShowSeats of any one Show, all or nothing, keeping its deadline")
     ResponseEntity<?> replace(@PathVariable long holdId, @Valid @RequestBody ReplaceRequest request,
-                              @AuthenticationPrincipal SignedInCustomer customer) {
+                              @AuthenticationPrincipal SignedInAccount customer) {
         Replacement replacement = holds.replace(customer.id(), holdId, request.revision(), request.showSeatIds());
         return switch (replacement) {
             case Replacement.Replaced(HoldView hold) -> ResponseEntity.ok(hold);

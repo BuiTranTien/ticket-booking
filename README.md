@@ -22,16 +22,21 @@ docker compose up --build
 docker compose -f compose.yaml -f compose.demo.yaml up --build
 ```
 
-Reset all data by recreating the database volume: `docker compose down -v`, then start again. This restores all 460 ShowSeats and both demo accounts. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
+Reset all data by recreating the database volume: `docker compose down -v`, then start again. This restores all 460 ShowSeats and the demo accounts. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
 
 ### Demo accounts
 
 Browsing needs no account. Booking actions need a Customer: one of the two seeded ones below, which have equal privileges, or one registered from **Register** in the header (an email, a password of at least 8 characters and a full name; registering signs you straight in). There is no email verification or password recovery.
 
-| Email | Password |
-| --- | --- |
-| `customer1@example.com` | `customer1-password` |
-| `customer2@example.com` | `customer2-password` |
+Every Account has one Role ([ADR 0006](docs/adr/0006-accounts-with-one-role.md)). Only Customers book: an Organizer or Admin gets 403 from the Hold, Order, payment and Ticket endpoints. Organizers manage their own Events; the Admin comes only from the seed.
+
+| Email | Password | Role |
+| --- | --- | --- |
+| `customer1@example.com` | `customer1-password` | Customer |
+| `customer2@example.com` | `customer2-password` | Customer |
+| `organizer1@example.com` | `organizer1-password` | Organizer: Event 1 (Hòa nhạc Mùa Thu), the Sports Event and the Event of Genre Other |
+| `organizer2@example.com` | `organizer2-password` | Organizer: Event 2 (Kịch: Chuyến tàu đêm), the Conference and the Draft Event |
+| `admin@example.com` | `admin-password` | Admin |
 
 A Session lasts seven days from signing in and survives reloads; logging out ends it at once in that browser only. Changing the password from the account page (the email in the header) ends every other Session of that account at once, while the browser it was changed from stays signed in.
 
@@ -50,6 +55,19 @@ After a successful payment the Customer gets one Order Confirmation email at the
 "My tickets" (`/tickets`, linked from the header) lists the signed-in Customer's own Tickets grouped by Show and Order, newest first, each with its seat, Ticket reference, status and QR. Opening one (`/tickets/{id}`) shows its QR full screen. The browser draws the QR from the secret Ticket code, which only the owner-only Ticket API returns; lists and URLs never carry it. A Ticket is always Valid; once its Show has started it is labelled "Show has taken place" and stays openable.
 
 "My orders" (`/orders`, linked from the header) lists the signed-in Customer's own Orders in every status, newest first, ten to a page and optionally filtered by status, through `GET /api/orders`. Each shows its Event, Show and Venue, number of seats, total, status and when it was created, paid, cancelled or expired. A Pending Order past its deadline is listed as Expired by the server's clock, without anything having touched it. A Paid Order opens its Tickets; any other opens its Order screen.
+
+### Organizer tools
+
+An Organizer signs in and opens **My events** in the header (`/organizer`) to manage the Events it owns ([ADR 0007](docs/adr/0007-organizer-managed-catalogue.md)); another Organizer's Events answer Not Found. It can:
+
+- create Events as Drafts and edit their name, description and Genre at any time (a Published Event keeps a description and Genre);
+- upload an Event image, a JPEG, PNG or WebP of at most 5 MB ([ADR 0009](docs/adr/0009-event-image-storage.md)). By default it goes to the `event-images` Docker volume, which nginx serves under `/images/`; with `CLOUDINARY_URL` set in the environment it is uploaded to Cloudinary instead. Never commit that URL: it carries the API secret;
+- schedule Shows at a seeded Venue with Standard and Premium prices, times local to the Venue, which creates one ShowSeat per Seat. Shows at one Venue never overlap and start in the future. A Show can be changed or removed only until its first Hold, even after that Hold has expired or been cancelled;
+- publish an Event that has a name, description, Genre and a Show that has not started, and unpublish it at any time. Unpublishing stops new Holds only: existing Holds and Pending Orders run to their deadlines and Tickets stay valid;
+- preview its Shows' seat maps, Drafts included;
+- see Event Revenue: the totals of Paid Orders per Show, with tickets sold out of capacity and no Customer identities.
+
+Events are never deleted. Every change writes one Audit Entry (`audit_entry`) in the same transaction: who, what, which Event or Show, when and a summary. Audit Entries are only ever inserted.
 
 ## Develop
 

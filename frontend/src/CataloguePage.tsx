@@ -1,7 +1,8 @@
+import { Link } from 'react-router'
 import { useState, type FormEvent } from 'react'
 import { fetchCities, fetchEvents, GENRES, searchQuery, type EventSearch, type EventSummary, type Genre } from './api'
 import { formatShowTime, formatVnd, genreName } from './format'
-import { onLinkClick, showPath } from './navigation'
+import { showPath } from './paths'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -183,7 +184,7 @@ function EventCard({ event }: { event: EventSummary }) {
         <ul className="shows">
           {event.shows.map((show) => (
             <li key={show.id}>
-              <a className="show-card" href={showPath(show.id)} onClick={onLinkClick(showPath(show.id))}>
+              <Link className="show-card" to={showPath(show.id)}>
                 <span className="show-venue">
                   {show.venue.name} · {show.venue.city}
                 </span>
@@ -196,7 +197,7 @@ function EventCard({ event }: { event: EventSummary }) {
                 <span className={`show-action${show.salesOpen ? '' : ' closed'}`}>
                   {show.salesOpen ? 'Choose seats →' : 'Sales closed — the Show has started'}
                 </span>
-              </a>
+              </Link>
             </li>
           ))}
         </ul>
