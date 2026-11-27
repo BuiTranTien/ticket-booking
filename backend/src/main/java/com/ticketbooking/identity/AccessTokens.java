@@ -27,7 +27,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Component;
 
 /**
- * Signed JWT access tokens naming a Customer ({@code sub}) and the session they were issued for
+ * Signed JWT access tokens naming an Account ({@code sub}) and the session they were issued for
  * ({@code sid}). The signing key is generated at startup, so a restart only costs a refresh. A
  * valid signature and expiry are not enough: a token is accepted only while its session is
  * active, which is what makes logout immediate (ADR 0002).
@@ -42,9 +42,9 @@ class AccessTokens {
     private final SecretKey key = newKey();
     private final JwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
 
-    String issue(long customerId, UUID sessionId, Instant issuedAt, Instant expiresAt) {
+    String issue(long accountId, UUID sessionId, Instant issuedAt, Instant expiresAt) {
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .subject(Long.toString(customerId))
+                .subject(Long.toString(accountId))
                 .claim(SESSION_CLAIM, sessionId.toString())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)

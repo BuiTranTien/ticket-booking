@@ -32,7 +32,9 @@ class RaceTest {
 
             Race.Outcomes<Integer> outcomes = repetition.run(contender -> {
                 threadsSeen.add(Thread.currentThread());
-                return jdbc.sql("insert into customer (email, password_hash) values (?, 'unused')")
+                return jdbc.sql("""
+                                insert into account (email, password_hash, role, full_name, created_at)
+                                values (?, 'unused', 'CUSTOMER', 'Racer', now())""")
                         .param(RACED_EMAIL).update();
             });
 
@@ -56,6 +58,6 @@ class RaceTest {
     }
 
     private long racedCustomers() {
-        return jdbc.sql("select count(*) from customer where email = ?").param(RACED_EMAIL).query(Long.class).single();
+        return jdbc.sql("select count(*) from account where email = ?").param(RACED_EMAIL).query(Long.class).single();
     }
 }

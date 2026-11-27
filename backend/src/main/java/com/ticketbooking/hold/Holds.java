@@ -330,7 +330,7 @@ public class Holds {
     }
 
     private void lockCustomer(long customer) {
-        jdbc.sql("select id from customer where id = ? for no key update").param(customer).query(Long.class).single();
+        jdbc.sql("select id from account where id = ? for no key update").param(customer).query(Long.class).single();
     }
 
     /**

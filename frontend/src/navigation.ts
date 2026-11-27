@@ -14,6 +14,8 @@ export type Route =
   | { screen: 'myOrders' }
   | { screen: 'ticket'; ticketId: number }
   | { screen: 'signIn' }
+  | { screen: 'register' }
+  | { screen: 'account' }
   | { screen: 'notFound' }
 
 export function parseRoute(path: string): Route {
@@ -22,6 +24,12 @@ export function parseRoute(path: string): Route {
   }
   if (path === '/sign-in') {
     return { screen: 'signIn' }
+  }
+  if (path === '/register') {
+    return { screen: 'register' }
+  }
+  if (path === '/account') {
+    return { screen: 'account' }
   }
   const show = /^\/shows\/(\d+)\/?$/.exec(path)
   if (show) {
@@ -90,7 +98,17 @@ export function signInPath(next: string): string {
   return next === '/' ? '/sign-in' : `/sign-in?${new URLSearchParams({ next })}`
 }
 
-/** Where the sign-in screen returns to: only ever a path within this app. */
+/** The registration screen, returning to `next` (an in-app path) once registered and signed in. */
+export function registerPath(next: string): string {
+  return next === '/' ? '/register' : `/register?${new URLSearchParams({ next })}`
+}
+
+/** The signed-in Account's details and its change-password form. */
+export function accountPath(): string {
+  return '/account'
+}
+
+/** Where the sign-in and registration screens return to: only ever a path within this app. */
 export function signInNext(): string {
   const next = new URLSearchParams(window.location.search).get('next')
   return next && next.startsWith('/') && !next.startsWith('//') ? next : '/'

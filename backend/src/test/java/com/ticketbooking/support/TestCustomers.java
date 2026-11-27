@@ -32,7 +32,9 @@ public final class TestCustomers {
     }
 
     public long create(String email) {
-        return jdbc.sql("insert into customer (email, password_hash) values (?, ?) returning id")
+        return jdbc.sql("""
+                        insert into account (email, password_hash, role, full_name, created_at)
+                        values (?, ?, 'CUSTOMER', 'Test Customer', now()) returning id""")
                 .params(email, passwordHash).query(Long.class).single();
     }
 

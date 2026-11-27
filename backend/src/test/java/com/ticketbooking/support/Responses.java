@@ -31,6 +31,12 @@ public final class Responses {
         assertThat(comparableHeaders(actual)).as(description + " headers").isEqualTo(comparableHeaders(expected));
     }
 
+    /** The names of the fields a 400 response for invalid fields says are wrong. */
+    public static List<String> fieldsWithErrors(ApiResponse response) {
+        assertThat(response.body().has("fieldErrors")).as("a response for invalid fields").isTrue();
+        return List.copyOf(response.body().get("fieldErrors").propertyNames());
+    }
+
     private static Map<String, List<String>> comparableHeaders(ApiResponse response) {
         Map<String, List<String>> headers = new TreeMap<>();
         response.headers().map().forEach((name, values) -> {

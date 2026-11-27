@@ -380,7 +380,7 @@ class CheckoutTest {
     }
 
     private long customerId(TestCustomers.Credentials credentials) {
-        return jdbc.sql("select id from customer where email = ?").param(credentials.email()).query(Long.class).single();
+        return jdbc.sql("select id from account where email = ?").param(credentials.email()).query(Long.class).single();
     }
 
     private ApiResponse checkout(BrowserSession customer, JsonNode hold) {

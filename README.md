@@ -25,14 +25,14 @@ Reset all data by recreating the database volume: `docker compose down -v`, then
 
 ### Demo accounts
 
-Browsing needs no account. Booking actions need one of the two seeded Customers, which have equal privileges; there is no registration or password recovery.
+Browsing needs no account. Booking actions need a Customer: one of the two seeded ones below, which have equal privileges, or one registered from **Register** in the header (an email, a password of at least 8 characters and a full name; registering signs you straight in). There is no email verification or password recovery.
 
 | Email | Password |
 | --- | --- |
 | `customer1@example.com` | `customer1-password` |
 | `customer2@example.com` | `customer2-password` |
 
-A Session lasts seven days from signing in and survives reloads; logging out ends it at once in that browser only.
+A Session lasts seven days from signing in and survives reloads; logging out ends it at once in that browser only. Changing the password from the account page (the email in the header) ends every other Session of that account at once, while the browser it was changed from stays signed in.
 
 A signed-in Customer can hold up to six seats of one Show for five minutes (one minute with the `demo` profile), set by `ticket-booking.hold.duration` (an ISO-8601 duration such as `PT5M`). Reloading, another tab or another device shows the same Hold and countdown, and cancelling it releases the seats at once.
 

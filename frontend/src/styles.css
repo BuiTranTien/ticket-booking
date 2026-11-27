@@ -14,6 +14,7 @@
   --held: #7b3fc4;
   --past: #5f6070;
   --past-bg: #ececf1;
+  --danger: #b42318;
 
   color-scheme: light dark;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -38,6 +39,7 @@
     --unavailable: #45454f;
     --held: #b48cf0;
     --past: #c4c4d0;
+    --danger: #ff8a7a;
     --past-bg: #2c2c35;
   }
 }
@@ -701,4 +703,34 @@ span.taken-place {
 .badge.order-status.cancelled {
   color: var(--past);
   background: var(--past-bg);
+}
+
+.field-hint,
+.field-error {
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+
+.field-hint {
+  color: var(--muted);
+}
+
+.field-error {
+  color: var(--danger);
+}
+
+.account-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1.5rem;
+}
+
+.account-details dt {
+  font-weight: 600;
+}
+
+.account-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
