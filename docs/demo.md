@@ -1,6 +1,6 @@
 # Browser demo
 
-A manual script for the browser demo in [the verification cases](verification-cases.md#browser-demo). It reproduces the three headline races (competing Holds, expiry during checkout, repeated confirmation), a failed payment followed by a successful retry, and cancelling a Pending Order, in two browser windows signed in as the two seeded Customers. Every scenario ends with SQL queries that confirm the database state. Vocabulary follows [the glossary](../GLOSSARY.md).
+A manual script for the browser demo in [the verification cases](verification-cases.md#browser-demo). It reproduces the three headline races (competing Holds, expiry during checkout, repeated confirmation), a failed payment followed by a successful retry, and cancelling a Pending Order, with the Order Confirmation emails they send or do not send, in two browser windows signed in as the two seeded Customers. Every scenario ends with SQL queries that confirm the database state. Vocabulary follows [the glossary](../GLOSSARY.md).
 
 The automated tests prove the same rules at exact timing boundaries; this script shows them to a person. It takes about 15 minutes.
 
@@ -15,11 +15,12 @@ docker compose -f compose.yaml -f compose.demo.yaml up --build
 
 The default `docker compose up --build` keeps the agreed five minutes.
 
-Open three things:
+Open four things:
 
 1. **Window 1**, a normal browser window: open http://localhost:8081, choose **Sign in**, and sign in as `customer1@example.com` / `customer1-password`.
 2. **Window 2**, a private (incognito) window or another browser profile: open http://localhost:8081 and sign in as `customer2@example.com` / `customer2-password`. It must not share cookies with window 1: signing in as another Customer in a tab of the same window replaces the signed-in Customer in all its tabs.
 3. **The API tab**, a second tab in window 1, for the two steps the browser app deliberately does not offer (confirming a payment after its deadline, and confirming one again). Open http://localhost:8081/api/docs/ui, expand `POST /api/auth/sign-in`, choose **Try it out**, send `{"email": "customer1@example.com", "password": "customer1-password"}`, copy `accessToken` from the response, choose **Authorize** at the top of the page, paste it and close the dialog. The token lasts 15 minutes; when a request returns 401, sign in and authorize again. This starts another Session for Customer 1, which does not affect window 1.
+4. **Mailpit**, another tab: open http://localhost:8025. Every email the application sends arrives here instead of a real inbox; it starts empty. An Order Confirmation arrives within a few seconds of a successful payment, because a background sender delivers it from the outbox after the payment commits ([ADR 0008](adr/0008-order-confirmation-outbox.md)).
 
 Open a terminal in the repository root for the SQL queries:
 
@@ -143,6 +144,16 @@ from active_reservation
 group by customer_id having count(distinct reservation) > 1;
 ```
 
+**Q5. Order Confirmations**, the outbox rows the background sender delivers. `SENT` was delivered to Mailpit; `PENDING` is waiting for its first send or a retry at `next_attempt_at`; `FAILED` gave up after five attempts.
+
+```sql
+select oc.order_id, a.email, oc.status, oc.attempts, oc.next_attempt_at, oc.sent_at, oc.last_error
+from order_confirmation_outbox oc
+join customer_order o on o.id = oc.order_id
+join account a on a.id = o.customer_id
+order by oc.order_id;
+```
+
 ## 1. Competing Holds
 
 Two Customers want overlapping seats; the Hold is all or nothing (cases C-01, C-02).
@@ -168,8 +179,10 @@ A payment confirmed after the deadline is rejected even though the Customer star
    - Q3: Customer 1's Order is `EXPIRED`, its attempt `REJECTED`, with 0 Tickets.
    - Q1: A1 and A2 are `AVAILABLE` (not Sold), with `held_by` `customer2@example.com`.
    - Q2: Customer 1's Hold is `CHECKED_OUT`; Customer 2's Hold on `A1 A2` is `ACTIVE`.
+   - Q5: no row for the Expired Order.
    - Q4: no rows.
-6. **Window 2**: choose **Cancel Hold**.
+6. **Mailpit**: no email arrived; a rejected payment sends nothing.
+7. **Window 2**: choose **Cancel Hold**.
 
 ## 3. Repeated confirmation
 
@@ -179,9 +192,11 @@ Confirming a payment again returns the recorded result and issues nothing new; t
 2. Reload the page: the same two Tickets, nothing else.
 3. **The API tab**: send `{"outcome": "SUCCESS"}` for that attempt. The response is 200 with the attempt `SUCCEEDED`, the Order `PAID` and the same two Tickets with the same references. Send it once more: the same again.
 4. Send `{"outcome": "FAILURE"}` for the same attempt. The response is 409 with `reason` `OUTCOME_CONFLICT`, the message "This payment has already been recorded as succeeded." and the recorded result: the attempt still `SUCCEEDED`, the Order still `PAID`.
-5. Run the queries:
+5. **Mailpit**: exactly one email, to `customer1@example.com`, "Your tickets for Hòa nhạc Mùa Thu". It names the Order, lists seats B1 and B2 with the Ticket references noted, and links to "My tickets" at http://localhost:8081/tickets. It carries no Ticket code: only "My tickets" shows the QR. The repeated confirmations sent no second email.
+6. Run the queries:
    - Q3: the Order is `PAID` with one attempt, `SUCCEEDED`, and exactly 2 Tickets.
    - Q1: B1 and B2 are `SOLD`, each with its Ticket reference as noted.
+   - Q5: one row for the Order, `SENT` after 1 attempt.
    - Q4: no rows.
 
 ## 4. Supporting scenarios
@@ -197,7 +212,9 @@ A failure settles only that attempt: the Order stays Pending until the same dead
 3. Run the queries:
    - Q3: Customer 2's Order is `PAID` with two attempts, the first `FAILED` and the second `SUCCEEDED`, and 2 Tickets.
    - Q1: C1 and C2 are `SOLD` with their Ticket references.
+   - Q5: one `SENT` row for the Order: the failed attempt queued nothing.
    - Q4: no rows.
+4. **Mailpit**: one Order Confirmation to `customer2@example.com` listing C1 and C2.
 
 ### Cancelling a Pending Order
 
@@ -213,7 +230,7 @@ Cancelling releases the seats at once and rejects the payment still open for it 
 
 ## Reset
 
-Recreating the database volume re-seeds everything: all 460 ShowSeats of the nine Shows available, both Customer accounts, and no Holds, Orders or Tickets.
+Recreating the database volume re-seeds everything: all 460 ShowSeats of the nine Shows available, both Customer accounts, and no Holds, Orders or Tickets. Mailpit keeps its emails only until its container stops, so the same commands empty it too.
 
 ```bash
 docker compose down -v

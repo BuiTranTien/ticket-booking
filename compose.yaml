@@ -1,4 +1,5 @@
 # Local environment: `docker compose up --build`, then open http://localhost:8081.
+# Emails the application sends (Order Confirmations) can be read in Mailpit at http://localhost:8025.
 # Reset the demo data with `docker compose down -v` and start again.
 services:
   postgres:
@@ -23,11 +24,23 @@ services:
       DATABASE_URL: jdbc:postgresql://postgres:5432/ticket_booking
       DATABASE_USERNAME: ticket_booking
       DATABASE_PASSWORD: ticket_booking
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
     ports:
       - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # A local SMTP server that keeps every email instead of delivering it (ADR 0008).
+  # Web UI at http://localhost:8025; SMTP on port 1025 for a backend run outside Docker.
+  mailpit:
+    image: axllent/mailpit:v1.32.0
+    ports:
+      - "8025:8025"
+      - "1025:1025"
 
   frontend:
     build: ./frontend

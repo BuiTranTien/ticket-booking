@@ -1,5 +1,6 @@
 package com.ticketbooking.payment;
 
+import com.ticketbooking.confirmation.OrderConfirmations;
 import com.ticketbooking.order.OrderView;
 import com.ticketbooking.order.OrderView.OrderStatus;
 import com.ticketbooking.order.Orders;
@@ -30,13 +31,16 @@ class Payments {
     private final Clock clock;
     private final Orders orders;
     private final Tickets tickets;
+    private final OrderConfirmations orderConfirmations;
 
-    Payments(JdbcClient jdbc, TransactionTemplate transaction, Clock clock, Orders orders, Tickets tickets) {
+    Payments(JdbcClient jdbc, TransactionTemplate transaction, Clock clock, Orders orders, Tickets tickets,
+             OrderConfirmations orderConfirmations) {
         this.jdbc = jdbc;
         this.transaction = transaction;
         this.clock = clock;
         this.orders = orders;
         this.tickets = tickets;
+        this.orderConfirmations = orderConfirmations;
     }
 
     /** The outcome of a request to start paying an Order. */
@@ -131,10 +135,11 @@ class Payments {
 
     /**
      * Records the gateway {@code outcome} of the Customer's Open attempt. Success makes the Order
-     * Paid, its ShowSeats Sold and issues one Ticket per ShowSeat, all in this one transaction;
-     * failure settles only the attempt. An outcome for an Order that has expired or been cancelled
-     * is rejected. Repeating the recorded outcome of a settled attempt returns it again without
-     * re-checking the deadline; the other outcome is a conflict.
+     * Paid, its ShowSeats Sold, issues one Ticket per ShowSeat and queues the Order Confirmation
+     * (ADR 0008), all in this one transaction; failure settles only the attempt. An outcome for an
+     * Order that has expired or been cancelled is rejected. Repeating the recorded outcome of a
+     * settled attempt returns it again without re-checking the deadline; the other outcome is a
+     * conflict.
      *
      * <p>Locks the Order's row, then its ShowSeat rows in id order, then the attempt's row, and
      * judges the deadline by the Clock after that.
@@ -182,6 +187,7 @@ class Payments {
                     .params(Timestamp.from(now), order).update();
             jdbc.sql("update show_seat set status = 'SOLD' where id = any(?)").param(seats.toArray(Long[]::new)).update();
             tickets.issue(order, now);
+            orderConfirmations.queue(order, now);
             return new Confirmation.Settled(view(customer, attempt).orElseThrow());
         });
     }
