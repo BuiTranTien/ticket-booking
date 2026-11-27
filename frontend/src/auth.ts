@@ -2,30 +2,45 @@ import { useSyncExternalStore } from 'react'
 import { adoptSelection, clearSelection } from './selection'
 
 /**
- * The browser's sign-in session (ADR 0002). The refresh token is an HttpOnly cookie the server
- * scopes to /api/auth, so a reload resumes the session through a refresh and scripts never see
- * the refresh token. The session is refreshed shortly before each access token expires; if
- * refreshing fails, the Customer is asked to sign in again. Booking actions send the access token
+ * The browser's sign-in session (ADR 0002), started by registering or signing in. The refresh
+ * token is an HttpOnly cookie the server scopes to /api/auth, so a reload resumes the session
+ * through a refresh and scripts never see the refresh token. The session is refreshed shortly
+ * before each access token expires; if refreshing fails, the visitor is asked to sign in again. Booking actions send the access token
  * through {@link authorizedFetch}; it lives in memory only, never in storage.
  */
 
-export interface Customer {
+export type Role = 'CUSTOMER' | 'ORGANIZER' | 'ADMIN'
+
+/** The signed-in Account (ADR 0006). */
+export interface Account {
   email: string
+  fullName: string
+  role: Role
 }
 
 export type AuthState =
   | { status: 'restoring' }
   | { status: 'signedOut'; notice?: string }
-  | { status: 'signedIn'; customer: Customer }
+  | { status: 'signedIn'; account: Account }
 
 interface SessionResponse {
   accessToken: string
   accessTokenExpiresAt: string
   sessionExpiresAt: string
-  customer: Customer
+  account: Account
 }
 
 export class SignInError extends Error {}
+
+/** What the server found wrong with a form, by field name; `message` says it for the whole form. */
+export class FormError extends Error {
+  constructor(
+    message: string,
+    readonly fieldErrors: Record<string, string[]> = {},
+  ) {
+    super(message)
+  }
+}
 
 const SESSION_ENDED = 'Your session has ended. Please sign in again.'
 /** Refresh this long before the access token expires, so requests never race its expiry. */
@@ -53,9 +68,9 @@ export function useAuth(): AuthState {
   return useSyncExternalStore(subscribe, () => state)
 }
 
-/** The signed-in Customer's email, or `null` when nobody is signed in. */
+/** The signed-in Account's email, or `null` when nobody is signed in. */
 export function currentEmail(auth: AuthState): string | null {
-  return auth.status === 'signedIn' ? auth.customer.email : null
+  return auth.status === 'signedIn' ? auth.account.email : null
 }
 
 function startSession(session: SessionResponse) {
@@ -64,9 +79,9 @@ function startSession(session: SessionResponse) {
   const delay = Date.parse(session.accessTokenExpiresAt) - Date.now() - REFRESH_MARGIN_MS
   refreshTimer = window.setTimeout(() => void refresh(), Math.max(delay, 0))
   // A selection made anonymously carries over; another account's selection never does.
-  adoptSelection(session.customer.email)
-  if (state.status !== 'signedIn' || state.customer.email !== session.customer.email) {
-    setState({ status: 'signedIn', customer: session.customer })
+  adoptSelection(session.account.email)
+  if (state.status !== 'signedIn' || state.account.email !== session.account.email) {
+    setState({ status: 'signedIn', account: session.account })
   }
 }
 
@@ -102,7 +117,7 @@ function refresh(): Promise<boolean> {
 }
 
 /**
- * A request to a booking action as the signed-in Customer. If the access token has just been
+ * A request to a private endpoint as the signed-in Account. If the access token has just been
  * rejected (expired, or the server restarted), it refreshes once and tries again; a 401 that
  * remains means the session has ended, which refreshing has already reported.
  */
@@ -145,6 +160,59 @@ export async function signIn(email: string, password: string): Promise<void> {
 }
 
 /**
+ * Registers a Customer and signs them in, exactly as {@link signIn} does. Throws a
+ * {@link FormError} when the server refuses the details: invalid fields, or an email already taken.
+ */
+export async function register(email: string, password: string, fullName: string): Promise<void> {
+  const response = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, fullName }),
+  })
+  if (response.status === 409) {
+    throw new FormError('An account with this email already exists.', {
+      email: ['is already registered; sign in instead'],
+    })
+  }
+  if (response.status === 400) {
+    throw await formError(response)
+  }
+  if (!response.ok) {
+    throw new Error(`The server answered ${response.status}`)
+  }
+  startSession((await response.json()) as SessionResponse)
+  announceChange()
+}
+
+/**
+ * Changes the signed-in Account's password. The server ends every other session of the Account;
+ * this one stays signed in. Throws a {@link FormError} when the current password is wrong or the
+ * new one is refused.
+ */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const response = await authorizedFetch('/api/me/password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  })
+  if (response.status === 400) {
+    throw await formError(response)
+  }
+  if (!response.ok) {
+    throw new Error(`The server answered ${response.status}`)
+  }
+}
+
+async function formError(response: Response): Promise<FormError> {
+  try {
+    const body = (await response.json()) as { message?: string; fieldErrors?: Record<string, string[]> }
+    return new FormError(body.message ?? 'Some fields are invalid.', body.fieldErrors ?? {})
+  } catch {
+    return new FormError('Some fields are invalid.')
+  }
+}
+
+/**
  * Ends this browser's session on the server, then clears private data and the seat selection.
  * Throws if the server could not end it: the session would still be alive, and a reload would
  * resume it, so this browser must not look logged out.
@@ -158,7 +226,7 @@ export async function logOut(): Promise<void> {
   announceChange()
 }
 
-/** Logged out here or in another tab: forget the Customer and everything shown for them. */
+/** Logged out here or in another tab: forget the Account and everything shown for it. */
 function forgetSession() {
   clearSelection()
   endSession({ status: 'signedOut' })

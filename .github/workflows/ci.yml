@@ -18,12 +18,10 @@ jobs:
           java-version: "21"
           cache: maven
       # Testcontainers uses the Docker engine on the runner for real PostgreSQL.
+      # Packages the jar to prove it builds; nothing is uploaded, since the images job builds from
+      # source and stored artifacts count against the account's storage quota.
       - name: Build, test and package
         run: ./mvnw -B verify
-      - uses: actions/upload-artifact@v4
-        with:
-          name: backend-jar
-          path: backend/target/ticket-booking-backend.jar
 
   frontend:
     runs-on: ubuntu-latest
@@ -40,10 +38,6 @@ jobs:
       - run: npm ci
       - name: Typecheck and build
         run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: frontend-dist
-          path: frontend/dist
 
   images:
     runs-on: ubuntu-latest

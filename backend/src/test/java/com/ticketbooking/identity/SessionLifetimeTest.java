@@ -52,7 +52,7 @@ class SessionLifetimeTest {
                 .isEqualTo(Instant.parse("2030-01-01T09:15:00Z"));
         assertThat(Instant.parse(response.body().get("sessionExpiresAt").asString()))
                 .isEqualTo(Instant.parse("2030-01-08T09:00:00Z"));
-        assertThat(response.body().get("customer").get("email").asString()).isEqualTo(CUSTOMER_1.email());
+        assertThat(response.body().get("account").get("email").asString()).isEqualTo(CUSTOMER_1.email());
 
         HttpCookie cookie = response.setCookie(BrowserSession.REFRESH_COOKIE).orElseThrow();
         assertThat(cookie.isHttpOnly()).as("scripts never see the refresh token").isTrue();
@@ -60,7 +60,7 @@ class SessionLifetimeTest {
         assertThat(cookie.getMaxAge()).isEqualTo(Duration.ofDays(7).toSeconds());
         assertThat(response.headers().firstValue("Set-Cookie").orElseThrow()).contains("SameSite=Strict");
         assertThat(response.body().toString()).doesNotContain(cookie.getValue());
-        assertThat(jdbc.sql("select count(*) from customer_session where refresh_token_hash = sha256(convert_to(?, 'UTF8'))")
+        assertThat(jdbc.sql("select count(*) from account_session where refresh_token_hash = sha256(convert_to(?, 'UTF8'))")
                 .param(cookie.getValue()).query(Long.class).single())
                 .as("the session is stored with only a hash of its refresh token").isEqualTo(1);
     }
@@ -139,7 +139,7 @@ class SessionLifetimeTest {
     }
 
     private Instant sessionExpiry(BrowserSession session) {
-        return jdbc.sql("select expires_at from customer_session where refresh_token_hash = sha256(convert_to(?, 'UTF8'))")
+        return jdbc.sql("select expires_at from account_session where refresh_token_hash = sha256(convert_to(?, 'UTF8'))")
                 .param(session.refreshToken()).query(Timestamp.class).single().toInstant();
     }
 }

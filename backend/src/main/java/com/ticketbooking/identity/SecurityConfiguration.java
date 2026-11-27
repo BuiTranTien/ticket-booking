@@ -15,9 +15,9 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Public discovery, private booking (ADR 0002). Browsing, the API documentation and the sign-in
- * endpoints are open; every other endpoint requires the Bearer access token of an active session,
- * so a booking action added later is private unless it is deliberately opened here.
+ * Public discovery, private booking (ADR 0002). Browsing, the API documentation, registration and
+ * the sign-in endpoints are open; every other endpoint requires the Bearer access token of an
+ * active session, so a booking action added later is private unless it is deliberately opened here.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -33,7 +33,8 @@ class SecurityConfiguration {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/events", "/api/cities", "/api/shows/*", "/api/system/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/docs", "/api/docs/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/sign-in", "/api/auth/refresh", "/api/auth/logout")
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/sign-in", "/api/auth/refresh",
+                                "/api/auth/logout")
                         .permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.bearerTokenResolver(bearerTokenOutsideSignIn()).jwt(jwt -> jwt
@@ -43,7 +44,7 @@ class SecurityConfiguration {
     }
 
     /**
-     * Sign-in, refresh and logout work with the refresh cookie alone, so a stale access token sent
+     * Registration, sign-in, refresh and logout work without an access token, so a stale one sent
      * along (expired, or of a revoked session) is ignored there instead of refusing the request.
      */
     private static BearerTokenResolver bearerTokenOutsideSignIn() {
@@ -52,7 +53,7 @@ class SecurityConfiguration {
     }
 
     @Bean
-    JwtDecoder accessTokenDecoder(AccessTokens accessTokens, CustomerSessions sessions, Clock clock) {
+    JwtDecoder accessTokenDecoder(AccessTokens accessTokens, AccountSessions sessions, Clock clock) {
         return accessTokens.decoder(clock, sessions::isActive);
     }
 

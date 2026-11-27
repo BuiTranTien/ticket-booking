@@ -121,6 +121,6 @@ class CustomerAccessTest {
     }
 
     private long customerId(String email) {
-        return jdbc.sql("select id from customer where email = ?").param(email).query(Long.class).single();
+        return jdbc.sql("select id from account where email = ?").param(email).query(Long.class).single();
     }
 }

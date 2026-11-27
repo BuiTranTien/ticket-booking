@@ -78,7 +78,7 @@ public class Orders {
      */
     Checkout checkout(long customer, long hold, int revision) {
         return transaction.execute(status -> {
-            jdbc.sql("select id from customer where id = ? for no key update").param(customer).query(Long.class).single();
+            jdbc.sql("select id from account where id = ? for no key update").param(customer).query(Long.class).single();
             if (jdbc.sql("select id from hold where id = ? and customer_id = ? for no key update")
                     .params(hold, customer).query(Long.class).optional().isEmpty()) {
                 return new Checkout.NotFound();

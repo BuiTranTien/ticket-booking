@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react'
 import { currentEmail, logOut, restoreSession, useAuth } from './auth'
+import { AccountPage } from './AccountPage'
 import { CataloguePage } from './CataloguePage'
 import { MyOrdersPage } from './MyOrdersPage'
 import { MyTicketsPage } from './MyTicketsPage'
-import { currentPath, myOrdersPath, myTicketsPath, onLinkClick, signInPath, useRoute, type Route } from './navigation'
+import {
+  accountPath,
+  currentPath,
+  myOrdersPath,
+  myTicketsPath,
+  onLinkClick,
+  registerPath,
+  signInPath,
+  useRoute,
+  type Route,
+} from './navigation'
 import { OrderPage } from './OrderPage'
 import { PaymentPage } from './PaymentPage'
+import { RegisterPage } from './RegisterPage'
 import { ShowPage } from './ShowPage'
 import { SignInPage } from './SignInPage'
 import { TicketPage } from './TicketPage'
@@ -26,7 +38,7 @@ export function App() {
         </a>
         <AccountMenu route={route} />
       </header>
-      {auth.status === 'signedOut' && auth.notice && route.screen !== 'signIn' && (
+      {auth.status === 'signedOut' && auth.notice && route.screen !== 'signIn' && route.screen !== 'register' && (
         <p role="alert" className="session-notice">
           {auth.notice}{' '}
           <a href={signIn} onClick={onLinkClick(signIn)}>
@@ -52,6 +64,8 @@ export function App() {
           {route.screen === 'myTickets' && <MyTicketsPage />}
           {route.screen === 'ticket' && <TicketPage key={route.ticketId} ticketId={route.ticketId} />}
           {route.screen === 'signIn' && <SignInPage />}
+          {route.screen === 'register' && <RegisterPage />}
+          {route.screen === 'account' && <AccountPage />}
           {route.screen === 'notFound' && (
             <p role="alert">
               This page does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
@@ -85,7 +99,9 @@ function AccountMenu({ route }: { route: Route }) {
         <a href={myTicketsPath()} onClick={onLinkClick(myTicketsPath())}>
           My tickets
         </a>
-        <span className="account-email">{auth.customer.email}</span>
+        <a className="account-email" href={accountPath()} onClick={onLinkClick(accountPath())}>
+          {auth.account.email}
+        </a>
         <button type="button" className="link" onClick={() => void logOutHere()}>
           Log out
         </button>
@@ -93,12 +109,18 @@ function AccountMenu({ route }: { route: Route }) {
       </span>
     )
   }
-  if (auth.status === 'signedOut' && route.screen !== 'signIn') {
-    const path = signInPath(currentPath())
+  if (auth.status === 'signedOut' && route.screen !== 'signIn' && route.screen !== 'register') {
+    const signIn = signInPath(currentPath())
+    const register = registerPath(currentPath())
     return (
-      <a className="account" href={path} onClick={onLinkClick(path)}>
-        Sign in
-      </a>
+      <span className="account">
+        <a href={signIn} onClick={onLinkClick(signIn)}>
+          Sign in
+        </a>
+        <a href={register} onClick={onLinkClick(register)}>
+          Register
+        </a>
+      </span>
     )
   }
   return null

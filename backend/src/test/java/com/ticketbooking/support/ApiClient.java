@@ -69,6 +69,14 @@ public final class ApiClient {
         return new BrowserSession(this, response);
     }
 
+    /** Registers a Customer through the API and returns the Session it starts; fails the test if refused. */
+    public BrowserSession register(String email, String password, String fullName) {
+        ApiResponse response = post("/api/auth/register",
+                Map.of("email", email, "password", password, "fullName", fullName));
+        assertThat(response.status()).as("registration of " + email).isEqualTo(201);
+        return new BrowserSession(this, response);
+    }
+
     /** A GET for a non-JSON resource, such as a documentation page. */
     public TextResponse getText(String path) {
         HttpResponse<String> response = send(HttpRequest.newBuilder(uri(path)).GET());

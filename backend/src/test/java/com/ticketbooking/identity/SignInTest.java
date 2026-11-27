@@ -47,7 +47,7 @@ class SignInTest {
         assertThat(me2.status()).isEqualTo(200);
         assertThat(me2.body().get("email").asString()).isEqualTo("customer2@example.com");
         assertThat(jdbc.sql("""
-                        select c.email from customer_session s join customer c on c.id = s.customer_id
+                        select c.email from account_session s join account c on c.id = s.account_id
                         where s.revoked_at is null order by c.email""").query(String.class).list())
                 .containsExactly("customer1@example.com", "customer2@example.com");
     }
@@ -63,7 +63,7 @@ class SignInTest {
         assertThat(unknownEmail.status()).isEqualTo(401);
         assertThat(wrongPassword.body()).isEqualTo(unknownEmail.body());
         assertThat(wrongPassword.setCookie(BrowserSession.REFRESH_COOKIE)).isEmpty();
-        assertThat(jdbc.sql("select count(*) from customer_session").query(Long.class).single())
+        assertThat(jdbc.sql("select count(*) from account_session").query(Long.class).single())
                 .as("no session is started").isZero();
     }
 
@@ -73,15 +73,28 @@ class SignInTest {
                 Map.of("email", "Customer1@Example.COM", "password", "customer1-password"));
 
         assertThat(response.status()).isEqualTo(200);
-        assertThat(response.body().get("customer").get("email").asString()).isEqualTo("customer1@example.com");
+        assertThat(response.body().get("account").get("email").asString()).isEqualTo("customer1@example.com");
     }
 
     @Test
     void the_seed_holds_exactly_the_two_demo_customers_with_bcrypt_password_hashes() {
-        List<String> emails = jdbc.sql("select email from customer order by email").query(String.class).list();
-        List<String> hashes = jdbc.sql("select password_hash from customer").query(String.class).list();
+        List<String> emails = jdbc.sql("select email from account order by email").query(String.class).list();
+        List<String> hashes = jdbc.sql("select password_hash from account").query(String.class).list();
 
         assertThat(emails).containsExactly("customer1@example.com", "customer2@example.com");
         assertThat(hashes).allSatisfy(hash -> assertThat(hash).startsWith("$2").doesNotContain("password"));
+    }
+
+    @Test
+    void the_seeded_accounts_are_customers_with_full_names() {
+        ApiResponse me1 = api.signIn(CUSTOMER_1.email(), CUSTOMER_1.password()).get("/api/me");
+        ApiResponse me2 = api.signIn(CUSTOMER_2.email(), CUSTOMER_2.password()).get("/api/me");
+
+        assertThat(me1.body().get("fullName").asString()).isEqualTo("Customer 1");
+        assertThat(me1.body().get("role").asString()).isEqualTo("CUSTOMER");
+        assertThat(me2.body().get("fullName").asString()).isEqualTo("Customer 2");
+        assertThat(me2.body().get("role").asString()).isEqualTo("CUSTOMER");
+        assertThat(jdbc.sql("select count(*) from account where locked_at is null and created_at is not null")
+                .query(Long.class).single()).as("neither is locked").isEqualTo(2);
     }
 }

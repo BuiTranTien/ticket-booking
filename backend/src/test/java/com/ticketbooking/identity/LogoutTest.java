@@ -89,10 +89,10 @@ class LogoutTest {
     }
 
     private List<UUID> revokedSessions() {
-        return jdbc.sql("select id from customer_session where revoked_at is not null").query(UUID.class).list();
+        return jdbc.sql("select id from account_session where revoked_at is not null").query(UUID.class).list();
     }
 
     private List<UUID> activeSessions() {
-        return jdbc.sql("select id from customer_session where revoked_at is null").query(UUID.class).list();
+        return jdbc.sql("select id from account_session where revoked_at is null").query(UUID.class).list();
     }
 }

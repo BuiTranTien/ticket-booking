@@ -330,7 +330,7 @@ class HoldReplacementTest {
     }
 
     private long holdCount(TestCustomers.Credentials customer) {
-        return jdbc.sql("select count(*) from hold h join customer c on c.id = h.customer_id where c.email = ?")
+        return jdbc.sql("select count(*) from hold h join account c on c.id = h.customer_id where c.email = ?")
                 .param(customer.email()).query(Long.class).single();
     }
 
