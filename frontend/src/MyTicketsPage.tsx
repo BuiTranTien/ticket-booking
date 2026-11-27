@@ -1,7 +1,8 @@
+import { Link } from 'react-router'
 import { fetchMyTickets, type ShowTickets, type Ticket } from './api'
 import { useAuth } from './auth'
 import { categoryName, formatShowTime, ticketStatusName } from './format'
-import { myTicketsPath, onLinkClick, signInPath, ticketPath } from './navigation'
+import { myTicketsPath, signInPath, ticketPath } from './paths'
 import { TicketQrThumbnail } from './TicketQr'
 import { errorMessage, useRemote } from './useRemote'
 
@@ -15,9 +16,9 @@ export function MyTicketsPage() {
     const signIn = signInPath(myTicketsPath())
     return (
       <p>
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>{' '}
+        </Link>{' '}
         to see your Tickets.
       </p>
     )
@@ -47,7 +48,7 @@ function SignedInMyTickets() {
       <h1>My tickets</h1>
       {shows.length === 0 ? (
         <p>
-          You have no Tickets yet. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+          You have no Tickets yet. <Link to="/">See all Events</Link>
         </p>
       ) : (
         <>
@@ -95,9 +96,9 @@ function TicketCard({ ticket, hasTakenPlace }: { ticket: Ticket; hasTakenPlace: 
   const open = ticketPath(ticket.id)
   return (
     <li className="ticket-card">
-      <a href={open} onClick={onLinkClick(open)} aria-label={`Open Ticket ${ticket.reference} as a full-screen QR`}>
+      <Link to={open} aria-label={`Open Ticket ${ticket.reference} as a full-screen QR`}>
         <TicketQrThumbnail ticketId={ticket.id} reference={ticket.reference} />
-      </a>
+      </Link>
       <div>
         <p className="ticket-seat">
           {ticket.seatLabel} · {categoryName(ticket.category)}
@@ -109,9 +110,9 @@ function TicketCard({ ticket, hasTakenPlace }: { ticket: Ticket; hasTakenPlace: 
           <span className="badge valid">{ticketStatusName(ticket.status)}</span>
           {hasTakenPlace && <span className="taken-place"> · Show has taken place</span>}
         </p>
-        <a href={open} onClick={onLinkClick(open)}>
+        <Link to={open}>
           Open QR
-        </a>
+        </Link>
       </div>
     </li>
   )

@@ -26,6 +26,12 @@ services:
       DATABASE_PASSWORD: ticket_booking
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"
+      # Uploaded Event images (ADR 0009), served by the frontend's nginx under /images/. Set
+      # CLOUDINARY_URL in your environment (never in this file) to upload them to Cloudinary instead.
+      IMAGES_DIRECTORY: /data/images
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
+    volumes:
+      - event-images:/data/images
     ports:
       - "8080:8080"
     depends_on:
@@ -46,8 +52,11 @@ services:
     build: ./frontend
     ports:
       - "8081:80"
+    volumes:
+      - event-images:/srv/images:ro
     depends_on:
       - backend
 
 volumes:
   booking-db:
+  event-images:

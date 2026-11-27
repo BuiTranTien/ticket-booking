@@ -45,6 +45,11 @@ public final class BrowserSession {
         return api.send(method, path, body, headers(true));
     }
 
+    /** Uploads one file as a {@code multipart/form-data} form field, as a browser form does. */
+    public ApiResponse upload(String path, String field, String filename, String contentType, byte[] file) {
+        return api.upload(path, field, filename, contentType, file, headers(true));
+    }
+
     /** Asks for a new access token with the refresh token cookie, keeping it when one is issued. */
     public ApiResponse refresh() {
         ApiResponse response = api.send("POST", "/api/auth/refresh", null, headers(false));

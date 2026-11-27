@@ -1,3 +1,4 @@
+import { Link, useNavigate } from 'react-router'
 import { useCallback, useEffect, useState } from 'react'
 import {
   cancelOrder,
@@ -13,7 +14,7 @@ import { useAuth } from './auth'
 import { Countdown, SeatList, Total } from './BookingSummary'
 import { formatShowTime } from './format'
 import { announceReservationChange, onChangedElsewhere } from './holds'
-import { navigate, onLinkClick, orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './navigation'
+import { orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './paths'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -28,9 +29,9 @@ export function PaymentPage({ attemptId }: { attemptId: number }) {
     const signIn = signInPath(paymentPath(attemptId))
     return (
       <p>
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>{' '}
+        </Link>{' '}
         to continue your payment.
       </p>
     )
@@ -55,7 +56,7 @@ function SignedInPayment({ attemptId }: { attemptId: number }) {
   if (attempt.kind === 'failed') {
     return attempt.error instanceof NotFoundError ? (
       <p role="alert">
-        This payment does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+        This payment does not exist. <Link to="/">See all Events</Link>
       </p>
     ) : (
       <p role="alert">
@@ -81,6 +82,7 @@ function Gateway({
   onChanged: (attempt: PaymentAttempt) => void
   onReload: () => void
 }) {
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string>()
   const { order } = attempt
@@ -157,9 +159,9 @@ function Gateway({
 
   return (
     <>
-      <a href={orderPath(order.id)} onClick={onLinkClick(orderPath(order.id))}>
+      <Link to={orderPath(order.id)}>
         ← Your Order
-      </a>
+      </Link>
       <h1>Mock payment gateway</h1>
       <p className="show-meta">
         {order.show.eventName} · {order.show.venueName} ·{' '}
@@ -180,9 +182,9 @@ function Gateway({
         {attempt.status === 'SUCCEEDED' && (
           <p role="status" className="hold-message">
             This payment succeeded.{' '}
-            <a href={tickets} onClick={onLinkClick(tickets)}>
+            <Link to={tickets}>
               See your Tickets
-            </a>
+            </Link>
           </p>
         )}
         {attempt.status === 'FAILED' && <FailedPayment order={order} />}
@@ -194,9 +196,9 @@ function Gateway({
             {order.status === 'CANCELLED'
               ? 'This payment was not accepted because the Order was cancelled.'
               : 'This payment was not accepted because the Order expired at its deadline.'}{' '}
-            <a href={back} onClick={onLinkClick(back)}>
+            <Link to={back}>
               Select seats again
-            </a>
+            </Link>
           </p>
         )}
 
@@ -247,9 +249,9 @@ function UnpayableOrder({ order }: { order: Order }) {
       {order.status === 'EXPIRED'
         ? 'Your Order expired at its deadline and its seats were released, so it can no longer be paid.'
         : 'This Order was cancelled and its seats were released, so it can no longer be paid.'}{' '}
-      <a href={back} onClick={onLinkClick(back)}>
+      <Link to={back}>
         Select seats again
-      </a>
+      </Link>
     </p>
   )
 }
@@ -270,9 +272,9 @@ function FailedPayment({ order }: { order: Order }) {
       return (
         <p role="status" className="hold-message">
           This payment failed, but the Order has since been paid.{' '}
-          <a href={tickets} onClick={onLinkClick(tickets)}>
+          <Link to={tickets}>
             See your Tickets
-          </a>
+          </Link>
         </p>
       )
     case 'EXPIRED':
@@ -283,9 +285,9 @@ function FailedPayment({ order }: { order: Order }) {
             ? 'This payment failed, and the Order has since expired at its deadline.'
             : 'This payment failed, and the Order has since been cancelled.'}{' '}
           Its seats were released.{' '}
-          <a href={back} onClick={onLinkClick(back)}>
+          <Link to={back}>
             Select seats again
-          </a>
+          </Link>
         </p>
       )
   }

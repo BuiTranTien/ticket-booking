@@ -2,7 +2,7 @@ package com.ticketbooking.order;
 
 import com.ticketbooking.hold.HoldView;
 import com.ticketbooking.hold.HoldView.HoldStatus;
-import com.ticketbooking.identity.SignedInCustomer;
+import com.ticketbooking.identity.SignedInAccount;
 import com.ticketbooking.order.OrderView.OrderStatus;
 import com.ticketbooking.order.Orders.Cancellation;
 import com.ticketbooking.order.Orders.Checkout;
@@ -53,14 +53,14 @@ class OrderController {
                              @Parameter(description = "Page number, from 0")
                              @RequestParam(defaultValue = "0") @Min(0) int page,
                              @RequestParam(defaultValue = "10") @Min(1) @Max(MAX_PAGE_SIZE) int size,
-                             @AuthenticationPrincipal SignedInCustomer customer) {
+                             @AuthenticationPrincipal SignedInAccount customer) {
         return history.of(customer.id(), status, page, size);
     }
 
     @PostMapping
     @Operation(summary = "Check out an active Hold made at the given revision into a Pending Order with the same ShowSeats and deadline and locked prices")
     ResponseEntity<?> checkout(@Valid @RequestBody CheckoutRequest request,
-                               @AuthenticationPrincipal SignedInCustomer customer) {
+                               @AuthenticationPrincipal SignedInAccount customer) {
         return switch (orders.checkout(customer.id(), request.holdId(), request.revision())) {
             case Checkout.Created(OrderView order) ->
                     ResponseEntity.created(URI.create("/api/orders/" + order.id())).body(order);
@@ -91,19 +91,19 @@ class OrderController {
 
     @GetMapping("/current")
     @Operation(summary = "The signed-in Customer's Pending Order before its deadline, or 204 No Content if there is none")
-    ResponseEntity<OrderView> current(@AuthenticationPrincipal SignedInCustomer customer) {
+    ResponseEntity<OrderView> current(@AuthenticationPrincipal SignedInAccount customer) {
         return orders.current(customer.id()).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @GetMapping("/{orderId}")
     @Operation(summary = "One of the signed-in Customer's Orders in its current state: pending, paid, expired or cancelled")
-    OrderView order(@PathVariable long orderId, @AuthenticationPrincipal SignedInCustomer customer) {
+    OrderView order(@PathVariable long orderId, @AuthenticationPrincipal SignedInAccount customer) {
         return orders.find(customer.id(), orderId).orElseThrow(NotFound::new);
     }
 
     @PostMapping("/{orderId}/cancel")
     @Operation(summary = "Cancel a Pending Order, releasing its ShowSeats at once and rejecting any open Payment Attempt; a cancelled or expired Order is returned unchanged and a Paid Order cannot be cancelled")
-    ResponseEntity<?> cancel(@PathVariable long orderId, @AuthenticationPrincipal SignedInCustomer customer) {
+    ResponseEntity<?> cancel(@PathVariable long orderId, @AuthenticationPrincipal SignedInAccount customer) {
         return switch (orders.cancel(customer.id(), orderId)) {
             case Cancellation.Cancelled(OrderView order) -> ResponseEntity.ok(order);
             case Cancellation.Paid(OrderView order) ->

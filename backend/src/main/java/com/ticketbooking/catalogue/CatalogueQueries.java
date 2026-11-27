@@ -112,11 +112,25 @@ class CatalogueQueries {
 
     /** The Show with its seat map; empty for a Draft Event's Show, exactly as for one that does not exist (ADR 0007). */
     Optional<ShowDetail> show(long id) {
+        return show(id, "e.status = 'PUBLISHED'", Map.of());
+    }
+
+    /**
+     * The Show with its seat map if {@code organizer} owns its Event, whether Draft or Published:
+     * the Organizer's preview (ADR 0007). Empty for another Organizer's Show.
+     */
+    Optional<ShowDetail> organizersShow(long id, long organizer) {
+        return show(id, "e.organizer_id = :organizer", Map.of("organizer", organizer));
+    }
+
+    /** The Show with its seat map, if its Event meets {@code condition} on {@code event e} with {@code parameters}. */
+    private Optional<ShowDetail> show(long id, String condition, Map<String, Object> parameters) {
         Instant now = clock.instant();
-        return jdbc.sql(SHOWS + """
-                        where s.id = ? and e.status = 'PUBLISHED'
+        return jdbc.sql(SHOWS + "where s.id = :id and " + condition + """
+
                         group by s.id, e.id, v.id""")
-                .param(id)
+                .param("id", id)
+                .params(parameters)
                 .query((rs, row) -> {
                     Instant startsAt = rs.getTimestamp("starts_at").toInstant();
                     return new ShowDetail(rs.getLong("id"),
@@ -155,7 +169,8 @@ class CatalogueQueries {
                 .list();
     }
 
-    private static VenueRef venue(ResultSet rs) throws SQLException {
+    /** The Venue in a row's {@code venue_*} columns: id, name, city, address and time zone. */
+    static VenueRef venue(ResultSet rs) throws SQLException {
         return new VenueRef(rs.getLong("venue_id"), rs.getString("venue_name"), rs.getString("venue_city"),
                 rs.getString("venue_address"), rs.getString("venue_time_zone"));
     }

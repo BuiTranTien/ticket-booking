@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 /**
  * Creates Venues, Events and Shows. Creating a Show establishes its whole ShowSeat inventory at
  * once (ADR 0001): one initially available ShowSeat per Seat of its Venue, with the Show's
- * category price copied onto it. Venue layout and ShowSeat prices are fixed from then on.
+ * category price copied onto it. Venue layouts are fixed; a Show's prices may change only until its
+ * first Hold (ADR 0007).
  */
 @Component
 class Catalogue {
@@ -47,19 +48,34 @@ class Catalogue {
         return venue;
     }
 
-    /** {@code imageUrl} may be null: the catalogue then shows a placeholder. */
-    long createEvent(String name, String description, Genre genre, String imageUrl, EventStatus status) {
+    /**
+     * An Event owned by {@code organizer}. {@code imageUrl} may be null: the catalogue then shows a
+     * placeholder. {@code genre} may be null only for a Draft.
+     */
+    long createEvent(long organizer, String name, String description, Genre genre, String imageUrl,
+                     EventStatus status) {
         return jdbc.sql("""
-                        insert into event (name, description, genre, image_url, status)
-                        values (?, ?, ?, ?, ?) returning id""")
-                .params(name, description, genre.name(), imageUrl, status.name())
+                        insert into event (organizer_id, name, description, genre, image_url, status)
+                        values (?, ?, ?, ?, ?, ?) returning id""")
+                .params(organizer, name, description, genre == null ? null : genre.name(), imageUrl, status.name())
                 .query(Long.class).single();
     }
 
+    /**
+     * A Show of {@code event} at {@code venue} with its whole ShowSeat inventory. Fails with a
+     * {@link org.springframework.dao.DataIntegrityViolationException} if it would overlap another
+     * Show at that Venue.
+     */
     long createShow(long event, long venue, Instant startsAt, Instant endsAt, CategoryPrices prices) {
         long show = jdbc.sql("insert into show (event_id, venue_id, starts_at, ends_at) values (?, ?, ?, ?) returning id")
                 .params(event, venue, Timestamp.from(startsAt), Timestamp.from(endsAt))
                 .query(Long.class).single();
+        createShowSeats(show, venue, prices);
+        return show;
+    }
+
+    /** One available ShowSeat of {@code show} per Seat of {@code venue}, priced by category. */
+    void createShowSeats(long show, long venue, CategoryPrices prices) {
         jdbc.sql("""
                         insert into show_seat (show_id, seat_id, price)
                         select :show, id, case category when 'PREMIUM' then :premium else :standard end
@@ -70,6 +86,5 @@ class Catalogue {
                 .param("premium", prices.of(SeatCategory.PREMIUM))
                 .param("standard", prices.of(SeatCategory.STANDARD))
                 .update();
-        return show;
     }
 }

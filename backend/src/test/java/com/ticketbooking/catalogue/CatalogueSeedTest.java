@@ -108,15 +108,28 @@ class CatalogueSeedTest {
     @Test
     void the_database_allows_only_the_five_genres_and_draft_or_published() {
         assertThatThrownBy(() -> jdbc.sql("""
-                        insert into event (name, description, genre, status)
-                        values ('x', 'x', 'FESTIVAL', 'DRAFT')""").update())
+                        insert into event (organizer_id, name, description, genre, status)
+                        values ((select min(id) from account where role = 'ORGANIZER'), 'x', 'x', 'FESTIVAL', 'DRAFT')""").update())
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("event_genre_check");
         assertThatThrownBy(() -> jdbc.sql("""
-                        insert into event (name, description, genre, status)
-                        values ('x', 'x', 'OTHER', 'CANCELLED')""").update())
+                        insert into event (organizer_id, name, description, genre, status)
+                        values ((select min(id) from account where role = 'ORGANIZER'), 'x', 'x', 'OTHER', 'CANCELLED')""").update())
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("event_status_check");
+    }
+
+    @Test
+    void event_1_belongs_to_the_first_organizer_and_event_2_to_the_second() {
+        List<String> owners = jdbc.sql("""
+                        select e.name || ' by ' || a.email from event e join account a on a.id = e.organizer_id
+                        where a.role = 'ORGANIZER' order by e.id""")
+                .query(String.class).list();
+
+        assertThat(owners).containsExactly(
+                EVENT_1 + " by organizer1@example.com", EVENT_2 + " by organizer2@example.com",
+                SPORTS + " by organizer1@example.com", CONFERENCE + " by organizer2@example.com",
+                OTHER + " by organizer1@example.com", DRAFT + " by organizer2@example.com");
     }
 
     @Test

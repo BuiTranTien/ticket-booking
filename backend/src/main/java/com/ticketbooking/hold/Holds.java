@@ -29,8 +29,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Concurrency. Each change runs in one transaction that first locks the Customer's row, which
  * serialises all of one Customer's acquisitions (one active Hold, one Hold per request id), then
- * locks the requested ShowSeat rows in id order, so requests naming the same seats in any order
- * queue up instead of deadlocking. Every judgement of availability or expiry reads the Clock after
+ * share-locks the Events of the requested ShowSeats, so a Hold and an unpublish never overlap
+ * (ADR 0007), then locks the requested ShowSeat rows in id order, so requests naming the same seats
+ * in any order queue up instead of deadlocking. Every judgement of availability or expiry reads the Clock after
  * those locks are held.
  */
 @Component
@@ -145,6 +146,7 @@ public class Holds {
             for (long seat : seats) {
                 jdbc.sql("insert into hold_show_seat (hold_id, show_seat_id) values (?, ?)").params(hold, seat).update();
             }
+            markHeld(show, now);
             return new Acquisition.Acquired(view(customer, hold, now).orElseThrow());
         });
     }
@@ -226,6 +228,7 @@ public class Holds {
             }
             jdbc.sql("update hold set show_id = ?, revision = revision + 1 where id = ?")
                     .params(locked.getFirst().showId(), hold).update();
+            markHeld(locked.getFirst().showId(), now);
             return new Replacement.Replaced(view(customer, hold, now).orElseThrow());
         });
     }
@@ -320,13 +323,23 @@ public class Holds {
     }
 
     /**
-     * Whether {@code show} is past its {@link SalesCutoff} at {@code now}. A Show's start time never
-     * changes, so it is read without a lock.
+     * Whether {@code show} is past its {@link SalesCutoff} at {@code now}. A Show's start time
+     * changes only before its first Hold, and such a change locks the Show's ShowSeats, which the
+     * caller already holds locks on, so it is read without a lock of its own.
      */
     private boolean salesClosed(long show, Instant now) {
         Instant startsAt = jdbc.sql("select starts_at from show where id = ?").param(show)
                 .query((rs, row) -> rs.getTimestamp("starts_at").toInstant()).single();
         return !SalesCutoff.salesOpen(startsAt, now);
+    }
+
+    /**
+     * Records the Show's first Hold, from which on its Organizer can no longer change or remove it
+     * (ADR 0007). Runs while the Hold's ShowSeats are locked, which a change to the Show waits for.
+     */
+    private void markHeld(long show, Instant now) {
+        jdbc.sql("update show set first_held_at = ? where id = ? and first_held_at is null")
+                .params(Timestamp.from(now), show).update();
     }
 
     private void lockCustomer(long customer) {
@@ -338,6 +351,17 @@ public class Holds {
      * whether its Show's Event is Published.
      */
     private List<LockedSeat> lockShowSeats(List<Long> sortedIds) {
+        // The Events first, shared: publishing and unpublishing lock the Event row exclusively, so
+        // a Hold never slips in beside an unpublish, and a change to a Show locks its Event before
+        // its ShowSeats, as this does.
+        jdbc.sql("""
+                        select e.id from event e
+                        where e.id in (select s.event_id from show_seat ss join show s on s.id = ss.show_id
+                                       where ss.id = any(?))
+                        order by e.id
+                        for share""")
+                .param(sortedIds.toArray(Long[]::new))
+                .query(Long.class).list();
         return jdbc.sql("""
                         select ss.id, ss.show_id, e.status = 'PUBLISHED' as published
                         from show_seat ss join show s on s.id = ss.show_id join event e on e.id = s.event_id

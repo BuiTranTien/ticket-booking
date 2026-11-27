@@ -35,13 +35,13 @@ class AccountController {
 
     @GetMapping
     @Operation(summary = "The signed-in Account")
-    AccountView me(@AuthenticationPrincipal SignedInCustomer account) {
+    AccountView me(@AuthenticationPrincipal SignedInAccount account) {
         return AccountView.of(jdbc, account.id());
     }
 
     @PostMapping("/password")
     @Operation(summary = "Change the password, giving the current one: ends every other session of this Account at once")
-    ResponseEntity<?> changePassword(@AuthenticationPrincipal SignedInCustomer account,
+    ResponseEntity<?> changePassword(@AuthenticationPrincipal SignedInAccount account,
                                      @Valid @RequestBody PasswordChange request) {
         if (!accounts.changePassword(account.id(), account.sessionId(), request.currentPassword(), request.newPassword())) {
             return InvalidFields.response(Map.of("currentPassword", List.of("is incorrect")));

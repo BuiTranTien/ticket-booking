@@ -1,6 +1,6 @@
 package com.ticketbooking.payment;
 
-import com.ticketbooking.identity.SignedInCustomer;
+import com.ticketbooking.identity.SignedInAccount;
 import com.ticketbooking.order.OrderView;
 import com.ticketbooking.payment.Payments.Confirmation;
 import com.ticketbooking.payment.Payments.Outcome;
@@ -36,7 +36,7 @@ class PaymentController {
 
     @PostMapping("/api/orders/{orderId}/payment-attempts")
     @Operation(summary = "Start paying a Pending Order's full locked total; while an attempt is open, that attempt is returned")
-    ResponseEntity<?> start(@PathVariable long orderId, @AuthenticationPrincipal SignedInCustomer customer) {
+    ResponseEntity<?> start(@PathVariable long orderId, @AuthenticationPrincipal SignedInAccount customer) {
         return switch (payments.start(customer.id(), orderId)) {
             case Start.Created(PaymentAttemptView attempt) ->
                     ResponseEntity.created(URI.create("/api/payment-attempts/" + attempt.id())).body(attempt);
@@ -49,14 +49,14 @@ class PaymentController {
 
     @GetMapping("/api/payment-attempts/{attemptId}")
     @Operation(summary = "One of the signed-in Customer's Payment Attempts with its Order, and its Tickets once it has succeeded")
-    PaymentAttemptView attempt(@PathVariable long attemptId, @AuthenticationPrincipal SignedInCustomer customer) {
+    PaymentAttemptView attempt(@PathVariable long attemptId, @AuthenticationPrincipal SignedInAccount customer) {
         return payments.find(customer.id(), attemptId).orElseThrow(NotFound::new);
     }
 
     @PostMapping("/api/payment-attempts/{attemptId}/confirm")
     @Operation(summary = "The mock gateway: confirm an attempt with success or failure; success pays the Order and issues one Ticket per ShowSeat")
     ResponseEntity<?> confirm(@PathVariable long attemptId, @Valid @RequestBody ConfirmRequest request,
-                              @AuthenticationPrincipal SignedInCustomer customer) {
+                              @AuthenticationPrincipal SignedInAccount customer) {
         return switch (payments.confirm(customer.id(), attemptId, request.outcome())) {
             case Confirmation.Settled(PaymentAttemptView attempt) -> ResponseEntity.ok(attempt);
             case Confirmation.Rejected(OrderView order, PaymentAttemptView attempt) ->

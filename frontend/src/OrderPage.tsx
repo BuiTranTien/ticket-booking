@@ -1,10 +1,11 @@
+import { Link, useNavigate } from 'react-router'
 import { useCallback, useEffect, useState } from 'react'
 import { cancelOrder, fetchOrder, NotFoundError, startPayment, type Order } from './api'
 import { useAuth } from './auth'
 import { Countdown, SeatList, Total } from './BookingSummary'
 import { formatShowTime, formatVnd } from './format'
 import { announceReservationChange, onChangedElsewhere } from './holds'
-import { navigate, onLinkClick, orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './navigation'
+import { orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './paths'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -18,9 +19,9 @@ export function OrderPage({ orderId }: { orderId: number }) {
     const signIn = signInPath(orderPath(orderId))
     return (
       <p>
-        <a href={signIn} onClick={onLinkClick(signIn)}>
+        <Link to={signIn}>
           Sign in
-        </a>{' '}
+        </Link>{' '}
         to see your Order.
       </p>
     )
@@ -44,7 +45,7 @@ function SignedInOrder({ orderId }: { orderId: number }) {
   if (order.kind === 'failed') {
     return order.error instanceof NotFoundError ? (
       <p role="alert">
-        This Order does not exist. <a href="/" onClick={onLinkClick('/')}>See all Events</a>
+        This Order does not exist. <Link to="/">See all Events</Link>
       </p>
     ) : (
       <p role="alert">
@@ -70,6 +71,7 @@ function OrderDetails({
   onChanged: (order: Order) => void
   onReload: () => void
 }) {
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string>()
   const back = showPath(order.show.id)
@@ -119,9 +121,9 @@ function OrderDetails({
 
   return (
     <>
-      <a href={back} onClick={onLinkClick(back)}>
+      <Link to={back}>
         ← Seat map
-      </a>
+      </Link>
       <h1>Your Order</h1>
       <p className="show-meta">
         {order.show.eventName} · {order.show.venueName} ·{' '}
@@ -142,25 +144,25 @@ function OrderDetails({
         {order.status === 'EXPIRED' && (
           <p role="alert" className="hold-message">
             This Order expired at its deadline and its seats were released.{' '}
-            <a href={back} onClick={onLinkClick(back)}>
+            <Link to={back}>
               Select seats again
-            </a>
+            </Link>
           </p>
         )}
         {order.status === 'CANCELLED' && (
           <p role="status" className="hold-message">
             You cancelled this Order and its seats were released.{' '}
-            <a href={back} onClick={onLinkClick(back)}>
+            <Link to={back}>
               Select seats again
-            </a>
+            </Link>
           </p>
         )}
         {order.status === 'PAID' && (
           <p role="status" className="hold-message">
             This Order is paid.{' '}
-            <a href={orderTicketsPath(order.id)} onClick={onLinkClick(orderTicketsPath(order.id))}>
+            <Link to={orderTicketsPath(order.id)}>
               See your Tickets
-            </a>
+            </Link>
           </p>
         )}
 

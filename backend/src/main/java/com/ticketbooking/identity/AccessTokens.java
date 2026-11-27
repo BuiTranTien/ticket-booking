@@ -27,8 +27,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Component;
 
 /**
- * Signed JWT access tokens naming an Account ({@code sub}) and the session they were issued for
- * ({@code sid}). The signing key is generated at startup, so a restart only costs a refresh. A
+ * Signed JWT access tokens naming an Account ({@code sub}), its Role ({@code role}) and the session
+ * they were issued for ({@code sid}). A Role never changes (ADR 0006), so the token may carry it. The signing key is generated at startup, so a restart only costs a refresh. A
  * valid signature and expiry are not enough: a token is accepted only while its session is
  * active, which is what makes logout immediate (ADR 0002).
  */
@@ -37,14 +37,16 @@ class AccessTokens {
 
     static final Duration LIFETIME = Duration.ofMinutes(15);
     private static final String SESSION_CLAIM = "sid";
+    private static final String ROLE_CLAIM = "role";
     private static final MacAlgorithm ALGORITHM = MacAlgorithm.HS256;
 
     private final SecretKey key = newKey();
     private final JwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
 
-    String issue(long accountId, UUID sessionId, Instant issuedAt, Instant expiresAt) {
+    String issue(long accountId, Role role, UUID sessionId, Instant issuedAt, Instant expiresAt) {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(Long.toString(accountId))
+                .claim(ROLE_CLAIM, role.name())
                 .claim(SESSION_CLAIM, sessionId.toString())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
@@ -59,6 +61,9 @@ class AccessTokens {
         OAuth2TokenValidator<Jwt> hasExpiry = token -> token.getExpiresAt() != null
                 ? OAuth2TokenValidatorResult.success()
                 : invalid("The token has no expiry");
+        OAuth2TokenValidator<Jwt> hasRole = token -> role(token) != null
+                ? OAuth2TokenValidatorResult.success()
+                : invalid("The token has no Role");
         OAuth2TokenValidator<Jwt> activeSession = token -> {
             UUID session = sessionId(token);
             return session != null && isActive.test(session)
@@ -66,12 +71,21 @@ class AccessTokens {
                     : invalid("The session has ended");
         };
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(ALGORITHM).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(List.of(hasExpiry, expiry, activeSession)));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(List.of(hasExpiry, hasRole, expiry, activeSession)));
         return decoder;
     }
 
-    static SignedInCustomer customer(Jwt token) {
-        return new SignedInCustomer(Long.parseLong(token.getSubject()), sessionId(token));
+    static SignedInAccount account(Jwt token) {
+        return new SignedInAccount(Long.parseLong(token.getSubject()), sessionId(token), role(token));
+    }
+
+    private static Role role(Jwt token) {
+        String role = token.getClaimAsString(ROLE_CLAIM);
+        try {
+            return role == null ? null : Role.valueOf(role);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static UUID sessionId(Jwt token) {

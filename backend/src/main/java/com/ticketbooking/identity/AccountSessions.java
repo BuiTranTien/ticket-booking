@@ -109,9 +109,9 @@ class AccountSessions {
     /** An access token never outlives its Session. */
     private Issued issue(ActiveSession session, String refreshToken, Instant now) {
         Instant accessExpiresAt = min(now.plus(AccessTokens.LIFETIME), session.expiresAt());
-        String accessToken = accessTokens.issue(session.accountId(), session.id(), now, accessExpiresAt);
-        return new Issued(accessToken, accessExpiresAt, refreshToken, session.expiresAt(),
-                AccountView.of(jdbc, session.accountId()));
+        AccountView account = AccountView.of(jdbc, session.accountId());
+        String accessToken = accessTokens.issue(session.accountId(), account.role(), session.id(), now, accessExpiresAt);
+        return new Issued(accessToken, accessExpiresAt, refreshToken, session.expiresAt(), account);
     }
 
     private static Instant min(Instant a, Instant b) {
