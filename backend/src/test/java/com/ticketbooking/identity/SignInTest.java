@@ -77,11 +77,13 @@ class SignInTest {
     }
 
     @Test
-    void the_seed_holds_exactly_the_two_demo_customers_with_bcrypt_password_hashes() {
-        List<String> emails = jdbc.sql("select email from account order by email").query(String.class).list();
+    void the_seed_holds_exactly_the_demo_accounts_with_bcrypt_password_hashes() {
+        List<String> accounts = jdbc.sql("select email || ' ' || role from account order by email")
+                .query(String.class).list();
         List<String> hashes = jdbc.sql("select password_hash from account").query(String.class).list();
 
-        assertThat(emails).containsExactly("customer1@example.com", "customer2@example.com");
+        assertThat(accounts).containsExactly("admin@example.com ADMIN", "customer1@example.com CUSTOMER",
+                "customer2@example.com CUSTOMER", "organizer1@example.com ORGANIZER", "organizer2@example.com ORGANIZER");
         assertThat(hashes).allSatisfy(hash -> assertThat(hash).startsWith("$2").doesNotContain("password"));
     }
 
@@ -95,6 +97,6 @@ class SignInTest {
         assertThat(me2.body().get("fullName").asString()).isEqualTo("Customer 2");
         assertThat(me2.body().get("role").asString()).isEqualTo("CUSTOMER");
         assertThat(jdbc.sql("select count(*) from account where locked_at is null and created_at is not null")
-                .query(Long.class).single()).as("neither is locked").isEqualTo(2);
+                .query(Long.class).single()).as("none is locked").isEqualTo(5);
     }
 }

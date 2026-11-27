@@ -85,7 +85,8 @@ class RegistrationTest {
         assertThat(registered.status()).isEqualTo(409);
         assertThat(seeded.body()).isEqualTo(registered.body());
         assertThat(seeded.setCookie(BrowserSession.REFRESH_COOKIE)).as("nobody is signed in").isEmpty();
-        assertThat(accounts()).containsExactly("customer1@example.com", "customer2@example.com", "hoa@example.com");
+        assertThat(accounts()).containsExactly("admin@example.com", "customer1@example.com", "customer2@example.com",
+                "hoa@example.com", "organizer1@example.com", "organizer2@example.com");
         assertThat(api.signIn("customer1@example.com", "customer1-password").get("/api/me").body()
                 .get("fullName").asString()).as("the existing Account keeps its password and name").isEqualTo("Customer 1");
     }
@@ -101,7 +102,8 @@ class RegistrationTest {
         assertThat(missing.status()).isEqualTo(400);
         assertThat(fieldsWithErrors(missing)).containsExactlyInAnyOrder("email", "password", "fullName");
         assertThat(invalid.setCookie(BrowserSession.REFRESH_COOKIE)).isEmpty();
-        assertThat(accounts()).containsExactly("customer1@example.com", "customer2@example.com");
+        assertThat(accounts()).as("only the seeded Accounts").containsExactly("admin@example.com",
+                "customer1@example.com", "customer2@example.com", "organizer1@example.com", "organizer2@example.com");
     }
 
     @Test
