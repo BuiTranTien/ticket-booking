@@ -15,7 +15,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** Roles take effect (ADR 0006): only Customers book, and only Organizers reach the Organizer endpoints. */
+/**
+ * Roles take effect (ADR 0006): only Customers book, only Organizers reach the Organizer endpoints
+ * and only Admins the Admin endpoints.
+ */
 @IntegrationTest
 class RoleAccessTest {
 
@@ -60,5 +63,24 @@ class RoleAccessTest {
         assertThat(api.get("/api/organizer/events").status()).as("anonymous").isEqualTo(401);
         assertThat(customers.signIn(ORGANIZER_1).get("/api/organizer/events").status()).isEqualTo(200);
         assertThat(jdbc.sql("select count(*) from event where name = 'Mine now'").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void customers_and_organizers_cannot_use_admin_endpoints() {
+        long customer = jdbc.sql("select id from account where email = ?").param(CUSTOMER_1.email()).query(Long.class).single();
+        for (BrowserSession notAdmin : new BrowserSession[] {customers.signIn(CUSTOMER_1), customers.signIn(ORGANIZER_1)}) {
+            assertThat(notAdmin.get("/api/admin/dashboard").status()).isEqualTo(403);
+            assertThat(notAdmin.get("/api/admin/accounts").status()).isEqualTo(403);
+            assertThat(notAdmin.post("/api/admin/organizers", Map.of("email", "new@example.com", "fullName", "New",
+                    "temporaryPassword", "temporary-password")).status()).isEqualTo(403);
+            assertThat(notAdmin.post("/api/admin/accounts/" + customer + "/lock", null).status()).isEqualTo(403);
+            assertThat(notAdmin.post("/api/admin/accounts/" + customer + "/unlock", null).status()).isEqualTo(403);
+            assertThat(notAdmin.get("/api/admin/audit-entries").status()).isEqualTo(403);
+        }
+        assertThat(api.get("/api/admin/dashboard").status()).as("anonymous").isEqualTo(401);
+        assertThat(customers.signIn(ADMIN).get("/api/admin/dashboard").status()).isEqualTo(200);
+        assertThat(jdbc.sql("select count(*) from account where email = 'new@example.com' or locked_at is not null")
+                .query(Long.class).single()).isZero();
+        assertThat(customers.signIn(CUSTOMER_1).get("/api/me").status()).as("still signs in").isEqualTo(200);
     }
 }

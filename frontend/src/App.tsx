@@ -2,6 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Route, Routes, useLocation, useParams } from 'react-router'
 import { currentEmail, logOut, restoreSession, useAuth, type Role } from './auth'
 import { AccountPage } from './AccountPage'
+import { AccountsPage } from './admin/AccountsPage'
+import { AuditLogPage } from './admin/AuditLogPage'
+import { DashboardPage } from './admin/DashboardPage'
 import { CataloguePage } from './CataloguePage'
 import { MyOrdersPage } from './MyOrdersPage'
 import { MyTicketsPage } from './MyTicketsPage'
@@ -11,7 +14,17 @@ import { EventListPage } from './organizer/EventListPage'
 import { EventRevenuePage } from './organizer/EventRevenuePage'
 import { EditShowPage, NewShowPage } from './organizer/ShowEditorPage'
 import { ShowPreviewPage } from './organizer/ShowPreviewPage'
-import { accountPath, myOrdersPath, myTicketsPath, organizerEventsPath, registerPath, signInPath } from './paths'
+import {
+  accountPath,
+  adminAccountsPath,
+  adminDashboardPath,
+  auditLogPath,
+  myOrdersPath,
+  myTicketsPath,
+  organizerEventsPath,
+  registerPath,
+  signInPath,
+} from './paths'
 import { PaymentPage } from './PaymentPage'
 import { RegisterPage } from './RegisterPage'
 import { ShowPage } from './ShowPage'
@@ -19,7 +32,10 @@ import { SignInPage } from './SignInPage'
 import { TicketPage } from './TicketPage'
 import { TicketsPage } from './TicketsPage'
 
-/** Screens and their paths (`paths.ts`). Booking screens are for Customers, the Organizer tools for Organizers (ADR 0006). */
+/**
+ * Screens and their paths (`paths.ts`). Booking screens are for Customers, the Organizer tools for
+ * Organizers and the Admin tools for Admins (ADR 0006).
+ */
 export function App() {
   const auth = useAuth()
   const location = useLocation()
@@ -100,6 +116,9 @@ export function App() {
               path="/organizer/shows/:id/edit"
               element={<ForOrganizers><WithId render={(id) => <EditShowPage key={id} showId={id} />} /></ForOrganizers>}
             />
+            <Route path="/admin" element={<ForAdmins><DashboardPage /></ForAdmins>} />
+            <Route path="/admin/accounts" element={<ForAdmins><AccountsPage /></ForAdmins>} />
+            <Route path="/admin/audit" element={<ForAdmins><AuditLogPage /></ForAdmins>} />
             <Route path="*" element={<PageNotFound />} />
           </Routes>
         </main>
@@ -147,6 +166,25 @@ function ForOrganizers({ children }: { children: ReactNode }) {
         </p>
       }
       refusal="These pages are for Organizers only."
+    >
+      {children}
+    </RoleGuard>
+  )
+}
+
+/** The Admin tools: only for an Admin, who must sign in first. */
+function ForAdmins({ children }: { children: ReactNode }) {
+  const location = useLocation()
+  const signIn = signInPath(location.pathname + location.search)
+  return (
+    <RoleGuard
+      role="ADMIN"
+      signedOut={
+        <p>
+          <Link to={signIn}>Sign in</Link> as an Admin to oversee Accounts and sales.
+        </p>
+      }
+      refusal="These pages are for Admins only."
     >
       {children}
     </RoleGuard>
@@ -202,6 +240,13 @@ function AccountMenu({ here, onSignInScreen }: { here: string; onSignInScreen: b
           </>
         )}
         {role === 'ORGANIZER' && <Link to={organizerEventsPath()}>My events</Link>}
+        {role === 'ADMIN' && (
+          <>
+            <Link to={adminDashboardPath()}>Dashboard</Link>
+            <Link to={adminAccountsPath()}>Accounts</Link>
+            <Link to={auditLogPath()}>Audit log</Link>
+          </>
+        )}
         <Link className="account-email" to={accountPath()}>
           {auth.account.email}
         </Link>

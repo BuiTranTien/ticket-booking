@@ -28,7 +28,7 @@ Reset all data by recreating the database volume: `docker compose down -v`, then
 
 Browsing needs no account. Booking actions need a Customer: one of the two seeded ones below, which have equal privileges, or one registered from **Register** in the header (an email, a password of at least 8 characters and a full name; registering signs you straight in). There is no email verification or password recovery.
 
-Every Account has one Role ([ADR 0006](docs/adr/0006-accounts-with-one-role.md)). Only Customers book: an Organizer or Admin gets 403 from the Hold, Order, payment and Ticket endpoints. Organizers manage their own Events; the Admin comes only from the seed.
+Every Account has one Role ([ADR 0006](docs/adr/0006-accounts-with-one-role.md)). Only Customers book: an Organizer or Admin gets 403 from the Hold, Order, payment and Ticket endpoints. Organizers manage their own Events; the Admin comes only from the seed and creates further Organizers.
 
 | Email | Password | Role |
 | --- | --- | --- |
@@ -68,6 +68,17 @@ An Organizer signs in and opens **My events** in the header (`/organizer`) to ma
 - see Event Revenue: the totals of Paid Orders per Show, with tickets sold out of capacity and no Customer identities.
 
 Events are never deleted. Every change writes one Audit Entry (`audit_entry`) in the same transaction: who, what, which Event or Show, when and a summary. Audit Entries are only ever inserted.
+
+### Admin tools
+
+The Admin signs in and opens **Dashboard**, **Accounts** or **Audit log** in the header (`/admin`, `/admin/accounts`, `/admin/audit`; [ADR 0006](docs/adr/0006-accounts-with-one-role.md)). Every `/api/admin/**` endpoint answers 403 to any other Role. The Admin can:
+
+- see the dashboard (`GET /api/admin/dashboard`): Orders by status, a Pending Order counting as Expired from its deadline on; revenue across all Paid Orders; tickets sold per Show out of its capacity; Accounts by Role; and the number of Order Confirmations marked Failed ([ADR 0008](docs/adr/0008-order-confirmation-outbox.md)), which are never resent;
+- create an Organizer with an email, a full name and a temporary password (`POST /api/admin/organizers`), which the Organizer signs in with and changes from its account page;
+- lock and unlock any Account but an Admin (`POST /api/admin/accounts/{id}/lock` and `/unlock`). Locking ends all of the Account's Sessions at once and bars sign-in, which then answers 403 "This account is locked." Nothing else changes: its Holds and Pending Orders run to their deadlines, its Tickets stay valid and a locked Organizer's Published Events stay on sale. Unlocking lets it sign in again; its ended Sessions stay ended;
+- list every Audit Entry, Organizers' and Admins', newest first and filtered by actor and action (`GET /api/admin/audit-entries`). Creating an Organizer, locking and unlocking each write one in the same transaction.
+
+Roles never change, and Admins do not moderate or take over Events.
 
 ## Develop
 

@@ -19,7 +19,9 @@ import org.springframework.stereotype.Component;
  * Sign-in Sessions (ADR 0002, ADR 0006). Signing in starts a Session with a random refresh token
  * and a fixed seven-day expiry; refreshing issues a new 15-minute access token for the same
  * Session and never moves that expiry. Revoking a Session ends its refresh token and every access
- * token issued for it at once, and leaves the Account's other Sessions alone.
+ * token issued for it at once, and leaves the Account's other Sessions alone. A locked Account
+ * cannot sign in, and none of its Sessions counts as active while it is locked, so one started in
+ * a race with the lock is refused too.
  */
 @Component
 class AccountSessions {
@@ -43,17 +45,25 @@ class AccountSessions {
         this.unknownAccountHash = passwords.encode("no such account");
     }
 
-    /** A new Session for the Account with these credentials, or empty if they do not match. */
-    Optional<Issued> signIn(String email, String password) {
-        Optional<Credentials> account = jdbc.sql("select id, password_hash from account where email = lower(?)")
+    /**
+     * A new Session for the Account with these credentials; refused if they do not match, or if
+     * they do and the Account is locked. A wrong password never says whether the Account is locked.
+     */
+    SignIn signIn(String email, String password) {
+        Optional<Credentials> account = jdbc.sql("""
+                        select id, password_hash, locked_at is not null as locked from account where email = lower(?)""")
                 .param(email.strip())
-                .query((rs, row) -> new Credentials(rs.getLong("id"), rs.getString("password_hash")))
+                .query((rs, row) -> new Credentials(rs.getLong("id"), rs.getString("password_hash"),
+                        rs.getBoolean("locked")))
                 .optional();
         boolean matches = passwords.matches(password, account.map(Credentials::passwordHash).orElse(unknownAccountHash));
         if (account.isEmpty() || !matches) {
-            return Optional.empty();
+            return new SignIn.Refused();
         }
-        return Optional.of(start(account.get().id()));
+        if (account.get().locked()) {
+            return new SignIn.Locked();
+        }
+        return new SignIn.SignedIn(start(account.get().id()));
     }
 
     /** Starts a new Session for this Account, exactly as a successful sign-in does. */
@@ -74,8 +84,10 @@ class AccountSessions {
     Optional<Issued> refresh(String refreshToken) {
         Instant now = clock.instant();
         return jdbc.sql("""
-                        select id, account_id, expires_at from account_session
-                        where refresh_token_hash = ? and revoked_at is null and expires_at > ?""")
+                        select s.id, s.account_id, s.expires_at from account_session s
+                        join account a on a.id = s.account_id
+                        where s.refresh_token_hash = ? and s.revoked_at is null and s.expires_at > ?
+                          and a.locked_at is null""")
                 .params(hash(refreshToken), Timestamp.from(now))
                 .query((rs, row) -> new ActiveSession(rs.getObject("id", UUID.class), rs.getLong("account_id"),
                         rs.getTimestamp("expires_at").toInstant()))
@@ -97,10 +109,19 @@ class AccountSessions {
                 .update();
     }
 
+    /** Ends every active Session of this Account, as locking it does. */
+    void revokeAll(long account) {
+        jdbc.sql("update account_session set revoked_at = ? where account_id = ? and revoked_at is null")
+                .params(Timestamp.from(clock.instant()), account)
+                .update();
+    }
+
+    /** True while the Session has not ended, expired, or had its Account locked. */
     boolean isActive(UUID session) {
         return jdbc.sql("""
                         select exists (
-                            select 1 from account_session where id = ? and revoked_at is null and expires_at > ?)""")
+                            select 1 from account_session s join account a on a.id = s.account_id
+                            where s.id = ? and s.revoked_at is null and s.expires_at > ? and a.locked_at is null)""")
                 .params(session, Timestamp.from(clock.instant()))
                 .query(Boolean.class)
                 .single();
@@ -137,7 +158,22 @@ class AccountSessions {
                   AccountView account) {
     }
 
-    private record Credentials(long id, String passwordHash) {
+    /** The outcome of a sign-in. */
+    sealed interface SignIn {
+
+        record SignedIn(Issued issued) implements SignIn {
+        }
+
+        /** The email or password is wrong. */
+        record Refused() implements SignIn {
+        }
+
+        /** The credentials are right but an Admin has locked the Account. */
+        record Locked() implements SignIn {
+        }
+    }
+
+    private record Credentials(long id, String passwordHash, boolean locked) {
     }
 
     private record ActiveSession(UUID id, long accountId, Instant expiresAt) {
