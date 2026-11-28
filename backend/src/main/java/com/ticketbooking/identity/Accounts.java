@@ -1,8 +1,12 @@
 package com.ticketbooking.identity;
 
 import com.ticketbooking.identity.AccountSessions.Issued;
+import com.ticketbooking.audit.AuditAction;
+import com.ticketbooking.audit.AuditLog;
+import com.ticketbooking.audit.AuditTarget;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Creating Accounts and changing their passwords (ADR 0006). Self-registration always creates a
  * Customer and starts its first Session; there is no email verification or password recovery.
+ * Only an Admin creates Organizers, and Admins come only from the seed.
  * Emails are stored lower-case, so an email is taken whatever its case. Changing a password ends
  * the Account's other Sessions, so whoever knew the old one is signed out everywhere else.
  */
@@ -23,10 +28,12 @@ class Accounts {
     private final PasswordEncoder passwords;
     private final AccountSessions sessions;
     private final TransactionTemplate transaction;
+    private final AuditLog audit;
     private final Clock clock;
 
     Accounts(JdbcClient jdbc, PasswordEncoder passwords, AccountSessions sessions, TransactionTemplate transaction,
-             Clock clock) {
+             AuditLog audit, Clock clock) {
+        this.audit = audit;
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.sessions = sessions;
@@ -46,6 +53,28 @@ class Accounts {
                 .query(Long.class)
                 .optional()
                 .map(sessions::start));
+    }
+
+    /**
+     * A new Organizer with this temporary password, created by {@code admin} (ADR 0006) with an
+     * Audit Entry, or empty if an Account already has this email. It signs in with the temporary
+     * password and then changes it.
+     */
+    Optional<Long> createOrganizer(long admin, String email, String temporaryPassword, String fullName) {
+        String passwordHash = passwords.encode(temporaryPassword);
+        return transaction.execute(status -> {
+            Optional<Long> organizer = jdbc.sql("""
+                            insert into account (email, password_hash, role, full_name, created_at)
+                            values (lower(?), ?, 'ORGANIZER', ?, ?)
+                            on conflict (email) do nothing
+                            returning id""")
+                    .params(email, passwordHash, fullName, Timestamp.from(clock.instant()))
+                    .query(Long.class)
+                    .optional();
+            organizer.ifPresent(id -> audit.record(admin, AuditAction.ORGANIZER_CREATED, AuditTarget.ACCOUNT, id,
+                    "Created Organizer \"" + fullName + "\" <" + email.toLowerCase(Locale.ROOT) + ">"));
+            return organizer;
+        });
     }
 
     /**

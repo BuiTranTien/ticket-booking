@@ -19,8 +19,8 @@ import org.springframework.security.web.SecurityFilterChain;
  * Browsing, Event images, the API documentation, registration and the sign-in endpoints are open;
  * every other endpoint requires the Bearer access token of an active session, so an action added
  * later is private unless it is deliberately opened here. Only Customers reach the booking
- * endpoints (Holds, Orders, payments, Tickets) and only Organizers the Organizer endpoints; any
- * other Role gets 403.
+ * endpoints (Holds, Orders, payments, Tickets), only Organizers the Organizer endpoints and only
+ * Admins the Admin endpoints; any other Role gets 403.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
@@ -44,6 +44,7 @@ class SecurityConfiguration {
                                 "/api/payment-attempts/**", "/api/tickets", "/api/tickets/**")
                         .hasRole(Role.CUSTOMER.name())
                         .requestMatchers("/api/organizer/**").hasRole(Role.ORGANIZER.name())
+                        .requestMatchers("/api/admin/**").hasRole(Role.ADMIN.name())
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(server -> server.bearerTokenResolver(bearerTokenOutsideSignIn()).jwt(jwt -> jwt
                         .decoder(accessTokenDecoder)

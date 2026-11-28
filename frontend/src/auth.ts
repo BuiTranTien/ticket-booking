@@ -152,6 +152,10 @@ export async function signIn(email: string, password: string): Promise<void> {
   if (response.status === 401 || response.status === 400) {
     throw new SignInError('The email or password is incorrect.')
   }
+  // The right credentials of an Account an Admin has locked.
+  if (response.status === 403) {
+    throw new SignInError('This account is locked.')
+  }
   if (!response.ok) {
     throw new Error(`The server answered ${response.status}`)
   }

@@ -1,6 +1,7 @@
 package com.ticketbooking.identity;
 
 import com.ticketbooking.identity.AccountSessions.Issued;
+import com.ticketbooking.identity.AccountSessions.SignIn;
 import com.ticketbooking.shared.web.ApiError;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -57,11 +58,14 @@ class AuthController {
     }
 
     @PostMapping("/auth/sign-in")
-    @Operation(summary = "Sign in with email and password: starts a seven-day session and returns a 15-minute access token")
+    @Operation(summary = "Sign in with email and password: starts a seven-day session and returns a 15-minute access token; "
+            + "403 for a locked Account")
     ResponseEntity<?> signIn(@Valid @RequestBody SignInRequest request) {
-        return sessions.signIn(request.email(), request.password())
-                .<ResponseEntity<?>>map(issued -> signedIn(HttpStatus.OK, issued))
-                .orElseGet(() -> ApiError.response(HttpStatus.UNAUTHORIZED, "The email or password is incorrect."));
+        return switch (sessions.signIn(request.email(), request.password())) {
+            case SignIn.SignedIn(Issued issued) -> signedIn(HttpStatus.OK, issued);
+            case SignIn.Refused() -> ApiError.response(HttpStatus.UNAUTHORIZED, "The email or password is incorrect.");
+            case SignIn.Locked() -> ApiError.response(HttpStatus.FORBIDDEN, "This account is locked.");
+        };
     }
 
     @PostMapping("/auth/refresh")

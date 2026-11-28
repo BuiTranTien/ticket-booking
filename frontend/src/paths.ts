@@ -98,3 +98,20 @@ export function showPreviewPath(showId: number): string {
 export function eventRevenuePath(eventId: number): string {
   return `/organizer/events/${eventId}/revenue`
 }
+
+// --- Admin tools (ADR 0006): only for Admins --------------------------------------------------
+
+/** The Admin dashboard: Orders, revenue, tickets sold, Accounts and failed Order Confirmations. */
+export function adminDashboardPath(): string {
+  return '/admin'
+}
+
+/** Every Account, locking and unlocking them, and creating Organizers. */
+export function adminAccountsPath(): string {
+  return '/admin/accounts'
+}
+
+/** Every Audit Entry, filtered by actor and action. */
+export function auditLogPath(): string {
+  return '/admin/audit'
+}
