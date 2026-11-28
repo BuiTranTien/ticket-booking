@@ -1,4 +1,4 @@
-import { UnexpectedResponseError, type OrderStatus } from '../api'
+import { NotFoundError, UnexpectedResponseError, type OrderStatus } from '../api'
 import { authorizedFetch, FormError, type Role } from '../auth'
 
 /**
@@ -103,6 +103,9 @@ export class ConflictError extends Error {}
 async function read<T>(response: Response): Promise<T> {
   if (response.ok) {
     return (await response.json()) as T
+  }
+  if (response.status === 404) {
+    throw new NotFoundError('This Account does not exist.')
   }
   if (response.status === 400 || response.status === 409) {
     const body = (await response.json().catch(() => ({}))) as {

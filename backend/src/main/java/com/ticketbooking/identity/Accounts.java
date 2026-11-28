@@ -1,9 +1,9 @@
 package com.ticketbooking.identity;
 
-import com.ticketbooking.identity.AccountSessions.Issued;
 import com.ticketbooking.audit.AuditAction;
 import com.ticketbooking.audit.AuditLog;
 import com.ticketbooking.audit.AuditTarget;
+import com.ticketbooking.identity.AccountSessions.Issued;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.Locale;
@@ -33,11 +33,11 @@ class Accounts {
 
     Accounts(JdbcClient jdbc, PasswordEncoder passwords, AccountSessions sessions, TransactionTemplate transaction,
              AuditLog audit, Clock clock) {
-        this.audit = audit;
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.sessions = sessions;
         this.transaction = transaction;
+        this.audit = audit;
         this.clock = clock;
     }
 
