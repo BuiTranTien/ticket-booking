@@ -15,6 +15,11 @@ record EventSearch(String keyword, Genre genre, String city, LocalDate from, Loc
         city = blankToNull(city);
     }
 
+    /** A search by these criteria alone, for one Event's Shows, which are not paged. */
+    static EventSearch criteria(String keyword, Genre genre, String city, LocalDate from, LocalDate to) {
+        return new EventSearch(keyword, genre, city, from, to, 0, 1);
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }

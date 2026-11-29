@@ -24,6 +24,10 @@ docker compose -f compose.yaml -f compose.demo.yaml up --build
 
 Reset all data by recreating the database volume: `docker compose down -v`, then start again. This restores all 460 ShowSeats and the demo accounts. A database created before a feature added seed data (such as the demo accounts) needs this reset too, because seeding runs only on an empty database.
 
+### Catalogue
+
+Anyone can browse without signing in ([ADR 0002](docs/adr/0002-customer-access.md)). The home page lists the Published Events that still have a Show that has not ended (`GET /api/events`), searchable by keyword, Genre, city and Venue-local dates; `GET /api/cities` gives the cities. An Event's page (`/events/{id}`) keeps that search in its URL and lists only the matching Shows, from `GET /api/events/{eventId}`, which takes the same filters and answers Not Found for a Draft or unknown Event and for one with no matching Show. A Show's page has its seat map (`GET /api/shows/{showId}`).
+
 ### Demo accounts
 
 Browsing needs no account. Booking actions need a Customer: one of the two seeded ones below, which have equal privileges, or one registered from **Register** in the header (an email, a password of at least 8 characters and a full name; registering signs you straight in). There is no email verification or password recovery.
