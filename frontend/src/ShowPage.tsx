@@ -22,6 +22,7 @@ import { announceReservationChange, useCurrentHold } from './holds'
 import { orderPath, showPath, signInPath } from './paths'
 import { useCurrentOrder } from './orders'
 import { useSeatSelection } from './selection'
+import { BackLink, DateTile, ErrorState, Icon, Loading } from './ui'
 import { errorMessage, useRemote } from './useRemote'
 
 /** A Hold covers at most six ShowSeats, so a selection never grows beyond that. */
@@ -33,20 +34,13 @@ export function ShowPage({ showId }: { showId: number }) {
 
   return (
     <>
-      <Link to="/">
-        ← All Events
-      </Link>
-      {show.kind === 'loading' && <p>Loading the seat map…</p>}
+      <BackLink to="/">All Events</BackLink>
+      {show.kind === 'loading' && <Loading>Loading the seat map…</Loading>}
       {show.kind === 'failed' &&
         (show.error instanceof NotFoundError ? (
           <UnlistedShow showId={showId} />
         ) : (
-          <p role="alert">
-            Could not load the seat map: {errorMessage(show.error)}{' '}
-            <button type="button" onClick={reload}>
-              Try again
-            </button>
-          </p>
+          <ErrorState onRetry={reload}>Could not load the seat map: {errorMessage(show.error)}</ErrorState>
         ))}
       {show.kind === 'loaded' && <SeatSelection show={show.value} onRefresh={reload} />}
     </>
@@ -69,7 +63,11 @@ function UnlistedShow({ showId }: { showId: number }) {
   const hold = current.state.kind === 'loaded' ? current.state.value : null
 
   if (hold === null || hold.show.id !== showId || hold.status !== 'ACTIVE') {
-    return <p role="alert">This Show does not exist.</p>
+    return (
+      <ErrorState>
+        This Show does not exist. <Link to="/">See all Events</Link>
+      </ErrorState>
+    )
   }
 
   async function checkout(target: Hold) {
@@ -92,19 +90,25 @@ function UnlistedShow({ showId }: { showId: number }) {
   }
 
   return (
-    <section className="selection" aria-live="polite">
+    <section className="selection checkout" aria-live="polite">
       <h1>{hold.show.eventName}</h1>
       <p className="show-meta">
         {hold.show.venueName} · {formatShowTime(hold.show.startsAt, hold.show.endsAt, hold.show.venueTimeZone)}
       </p>
-      <p role="status">
+      <p role="status" className="notice warning">
         This Show is no longer listed, so no new seats can be held. Your Hold still stands until its deadline.
       </p>
-      <Countdown of={hold} onExpired={() => current.reload()} />
+      <p className="countdown">
+        Your Hold ends in <Countdown of={hold} onExpired={() => current.reload()} />
+      </p>
       <SeatList seats={hold.seats} />
       <Total count={hold.seats.length} amount={hold.seats.reduce((sum, seat) => sum + seat.price, 0)} />
-      {message && <p role="alert">{message}</p>}
-      <button type="button" className="primary" disabled={busy} onClick={() => void checkout(hold)}>
+      {message && (
+        <p role="alert" className="hold-message">
+          {message}
+        </p>
+      )}
+      <button type="button" className="primary block" disabled={busy} onClick={() => void checkout(hold)}>
         {busy ? 'Checking out…' : 'Check out'}
       </button>
     </section>
@@ -415,10 +419,7 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
 
   return (
     <>
-      <h1>{show.event.name}</h1>
-      <p className="show-meta">
-        {show.venue.name} · {formatShowTime(show.startsAt, show.endsAt, show.venue.timeZone)}
-      </p>
+      <ShowBanner show={show} />
       {!show.salesOpen && (
         <p className="sales-closed" role="status">
           This Show has started, so sales have closed: seats can no longer be held.
@@ -426,168 +427,215 @@ function SeatSelection({ show, onRefresh }: { show: ShowDetail; onRefresh: () =>
       )}
 
       {notCustomer && (
-        <p className="hint" role="status">
+        <p className="notice neutral" role="status">
           Only Customers can hold seats, so the seat map is for viewing only with this account.
         </p>
       )}
 
-      <ul className="legend" aria-label="Legend">
-        <li>
-          <span className="seat premium" aria-hidden="true" /> Premium {formatVnd(show.prices.premium)}
-        </li>
-        <li>
-          <span className="seat standard" aria-hidden="true" /> Standard {formatVnd(show.prices.standard)}
-        </li>
-        <li>
-          <span className="seat selected" aria-hidden="true" /> Your selection
-        </li>
-        <li>
-          <span className="seat held" aria-hidden="true" /> Your Hold
-        </li>
-        <li>
-          <span className="seat unavailable" aria-hidden="true" /> Unavailable
-        </li>
-      </ul>
+      <div className="booking-layout">
+        <div className="seat-panel">
+          <ul className="legend" aria-label="Legend">
+            <li>
+              <span className="seat premium" aria-hidden="true" /> Premium {formatVnd(show.prices.premium)}
+            </li>
+            <li>
+              <span className="seat standard" aria-hidden="true" /> Standard {formatVnd(show.prices.standard)}
+            </li>
+            <li>
+              <span className="seat selected" aria-hidden="true" /> Your selection
+            </li>
+            <li>
+              <span className="seat held" aria-hidden="true" /> Your Hold
+            </li>
+            <li>
+              <span className="seat unavailable" aria-hidden="true" /> Unavailable
+            </li>
+          </ul>
 
-      <SeatMap
-        seats={show.seats}
-        salesOpen={show.salesOpen}
-        viewOnly={notCustomer}
-        selected={selected}
-        held={heldIds}
-        selectable={selectable}
-        onToggle={toggle}
-      />
+          <SeatMap
+            seats={show.seats}
+            salesOpen={show.salesOpen}
+            viewOnly={notCustomer}
+            selected={selected}
+            held={heldIds}
+            selectable={selectable}
+            onToggle={toggle}
+          />
+        </div>
 
-      <aside className="selection" aria-live="polite">
-        {message && (
-          <p role="alert" className="hold-message">
-            {message.text}{' '}
-            {message.retry && (
-              <button type="button" className="link" disabled={busy} onClick={message.retry}>
+        <aside className="selection" aria-live="polite">
+          {message && (
+            <p role="alert" className="hold-message">
+              {message.text}{' '}
+              {message.retry && (
+                <button type="button" className="link" disabled={busy} onClick={message.retry}>
+                  Try again
+                </button>
+              )}
+            </p>
+          )}
+          {currentOrder.state.kind === 'failed' && (
+            <p role="alert">
+              Could not load your Order: {errorMessage(currentOrder.state.error)}{' '}
+              <button type="button" className="link" onClick={currentOrder.reload}>
                 Try again
               </button>
-            )}
-          </p>
-        )}
-        {currentOrder.state.kind === 'failed' && (
-          <p role="alert">
-            Could not load your Order: {errorMessage(currentOrder.state.error)}{' '}
-            <button type="button" className="link" onClick={currentOrder.reload}>
-              Try again
-            </button>
-          </p>
-        )}
-        {current.state.kind === 'failed' && (
-          <p role="alert">
-            Could not load your Hold: {errorMessage(current.state.error)}{' '}
-            <button type="button" className="link" onClick={current.reload}>
-              Try again
-            </button>
-          </p>
-        )}
-        {pendingOrder ? (
-          <PendingOrderNotice order={pendingOrder} onExpired={orderCountdownEnded} />
-        ) : holdHere && changing ? (
-          <>
-            <h2>Change your seats</h2>
-            <p className="countdown">
-              Your Hold ends in <Countdown of={holdHere} onExpired={countdownEnded} />
             </p>
-            {selection.length === 0 ? (
-              <p>Select at least one seat. To release every seat, keep your current seats and cancel the Hold.</p>
-            ) : (
-              <>
-                <SeatList seats={selection} onRemove={toggle} />
-                <Total count={selection.length} amount={total} />
-              </>
-            )}
-            <p className="hint">Your current seats stay held until the change succeeds, and the deadline stays the same.</p>
-            <div className="actions">
-              <button
-                type="button"
-                className="primary"
-                disabled={busy || selection.length === 0 || sameSeats(selectionIds, [...heldIds])}
-                onClick={() => void replaceSeats(changing, selectionIds)}
-              >
-                {busy ? 'Changing…' : 'Hold these seats instead'}
+          )}
+          {current.state.kind === 'failed' && (
+            <p role="alert">
+              Could not load your Hold: {errorMessage(current.state.error)}{' '}
+              <button type="button" className="link" onClick={current.reload}>
+                Try again
               </button>
-              <button type="button" disabled={busy} onClick={endChange}>
-                Keep current seats
-              </button>
-            </div>
-          </>
-        ) : holdHere ? (
-          <HoldPanel
-            hold={holdHere}
-            salesOpen={show.salesOpen}
-            busy={busy}
-            onChange={startChange}
-            onRemove={(target, seat) =>
-              void replaceSeats(
-                changeOf(target),
-                target.seats.filter((s) => s.id !== seat.id).map((s) => s.id),
-              )
-            }
-            onCancel={(target) => void cancel(target)}
-            onCheckout={(target) => void checkout(target)}
-            onExpired={countdownEnded}
-          />
-        ) : !show.salesOpen ? (
-          hold !== null && <OtherShowHold hold={hold} canMoveHere={false} onExpired={countdownEnded} />
-        ) : (
-          <>
-            {hold !== null && <OtherShowHold hold={hold} canMoveHere onExpired={countdownEnded} />}
-            <h2>Your selection</h2>
-            {selection.length === 0 ? (
-              <p>Select up to {MAX_SELECTION} available seats on the map.</p>
-            ) : (
-              <>
-                <SeatList seats={selection} onRemove={toggle} />
-                <Total count={selection.length} amount={total} />
-                <p className="hint">
-                  {hold === null
-                    ? 'Nothing is reserved yet: the seats stay open to everyone until you hold them.'
-                    : 'Your current Hold keeps its seats until you move it here, and its deadline stays the same.'}
-                </p>
-                {auth.status === 'signedOut' && (
-                  <p>
-                    <Link to={signIn}>
-                      Sign in to hold these seats
-                    </Link>{' '}
-                    — your selection stays.
+            </p>
+          )}
+          {pendingOrder ? (
+            <PendingOrderNotice order={pendingOrder} onExpired={orderCountdownEnded} />
+          ) : holdHere && changing ? (
+            <>
+              <h2>Change your seats</h2>
+              <p className="countdown">
+                Your Hold ends in <Countdown of={holdHere} onExpired={countdownEnded} />
+              </p>
+              {selection.length === 0 ? (
+                <p>Select at least one seat. To release every seat, keep your current seats and cancel the Hold.</p>
+              ) : (
+                <>
+                  <SeatList seats={selection} onRemove={toggle} />
+                  <Total count={selection.length} amount={total} />
+                </>
+              )}
+              <p className="hint">Your current seats stay held until the change succeeds, and the deadline stays the same.</p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || selection.length === 0 || sameSeats(selectionIds, [...heldIds])}
+                  onClick={() => void replaceSeats(changing, selectionIds)}
+                >
+                  {busy ? 'Changing…' : 'Hold these seats instead'}
+                </button>
+                <button type="button" disabled={busy} onClick={endChange}>
+                  Keep current seats
+                </button>
+              </div>
+            </>
+          ) : holdHere ? (
+            <HoldPanel
+              hold={holdHere}
+              salesOpen={show.salesOpen}
+              busy={busy}
+              onChange={startChange}
+              onRemove={(target, seat) =>
+                void replaceSeats(
+                  changeOf(target),
+                  target.seats.filter((s) => s.id !== seat.id).map((s) => s.id),
+                )
+              }
+              onCancel={(target) => void cancel(target)}
+              onCheckout={(target) => void checkout(target)}
+              onExpired={countdownEnded}
+            />
+          ) : !show.salesOpen ? (
+            hold !== null && <OtherShowHold hold={hold} canMoveHere={false} onExpired={countdownEnded} />
+          ) : (
+            <>
+              {hold !== null && <OtherShowHold hold={hold} canMoveHere onExpired={countdownEnded} />}
+              <h2>Your selection</h2>
+              {selection.length === 0 ? (
+                <div className="selection-empty">
+                  <span className="state-icon">
+                    <Icon name="ticket" size={22} />
+                  </span>
+                  <p>Select up to {MAX_SELECTION} available seats on the map.</p>
+                </div>
+              ) : (
+                <>
+                  <SeatList seats={selection} onRemove={toggle} />
+                  <Total count={selection.length} amount={total} />
+                  <p className="hint">
+                    {hold === null
+                      ? 'Nothing is reserved yet: the seats stay open to everyone until you hold them.'
+                      : 'Your current Hold keeps its seats until you move it here, and its deadline stays the same.'}
                   </p>
-                )}
-                {signedIn && hold === null && (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy || current.state.kind !== 'loaded' || currentOrder.state.kind !== 'loaded'}
-                    onClick={() => void holdSeats()}
-                  >
-                    {busy ? 'Holding…' : `Hold ${selection.length === 1 ? 'this seat' : 'these seats'}`}
-                  </button>
-                )}
-                {signedIn && hold !== null && (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => void replaceSeats(changeOf(hold), selectionIds)}
-                  >
-                    {busy ? 'Moving…' : `Move your Hold to ${selection.length === 1 ? 'this seat' : 'these seats'}`}
-                  </button>
-                )}
-              </>
-            )}
-          </>
-        )}
-        {notice && <p role="status">{notice}</p>}
-        <button type="button" className="link" onClick={onRefresh}>
-          Refresh availability
-        </button>
-      </aside>
+                  {auth.status === 'signedOut' && (
+                    <p className="notice">
+                      <Link to={signIn}>
+                        Sign in to hold these seats
+                      </Link>{' '}
+                      — your selection stays.
+                    </p>
+                  )}
+                  {signedIn && hold === null && (
+                    <button
+                      type="button"
+                      className="primary block"
+                      disabled={busy || current.state.kind !== 'loaded' || currentOrder.state.kind !== 'loaded'}
+                      onClick={() => void holdSeats()}
+                    >
+                      {busy ? 'Holding…' : `Hold ${selection.length === 1 ? 'this seat' : 'these seats'}`}
+                    </button>
+                  )}
+                  {signedIn && hold !== null && (
+                    <button
+                      type="button"
+                      className="primary block"
+                      disabled={busy}
+                      onClick={() => void replaceSeats(changeOf(hold), selectionIds)}
+                    >
+                      {busy ? 'Moving…' : `Move your Hold to ${selection.length === 1 ? 'this seat' : 'these seats'}`}
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          {notice && (
+            <p role="status" className="notice">
+              {notice}
+            </p>
+          )}
+          <div className="refresh-link">
+            <button type="button" className="link" onClick={onRefresh}>
+              <Icon name="refresh" size={15} />
+              Refresh availability
+            </button>
+          </div>
+        </aside>
+      </div>
     </>
+  )
+}
+
+/** The Show's Event, Venue, time and prices, at the top of its seat map. */
+export function ShowBanner({ show, eyebrow }: { show: ShowDetail; eyebrow?: string }) {
+  return (
+    <section className="show-banner">
+      <DateTile startsAt={show.startsAt} timeZone={show.venue.timeZone} />
+      <div className="show-banner-text">
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        <h1>{show.event.name}</h1>
+        <p className="show-meta">
+          <span className="meta-item">
+            <Icon name="pin" size={16} />
+            {show.venue.name} · {show.venue.city}
+          </span>
+          <span className="meta-item">
+            <Icon name="clock" size={16} />
+            {formatShowTime(show.startsAt, show.endsAt, show.venue.timeZone)}
+          </span>
+        </p>
+      </div>
+      <div className="show-banner-prices">
+        <span className="price-chip premium">
+          Premium <strong>{formatVnd(show.prices.premium)}</strong>
+        </span>
+        <span className="price-chip standard">
+          Standard <strong>{formatVnd(show.prices.standard)}</strong>
+        </span>
+      </div>
+    </section>
   )
 }
 

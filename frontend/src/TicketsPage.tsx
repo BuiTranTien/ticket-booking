@@ -2,8 +2,10 @@ import { Link } from 'react-router'
 import { useCallback } from 'react'
 import { fetchOrderTickets, NotFoundError } from './api'
 import { useAuth } from './auth'
-import { categoryName, formatShowTime } from './format'
+import { ShowSummaryHead } from './BookingSummary'
+import { categoryName } from './format'
 import { myTicketsPath, orderPath, orderTicketsPath, signInPath, ticketPath } from './paths'
+import { BookingSteps, ErrorState, Icon, Loading, SignInPrompt } from './ui'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -14,14 +16,7 @@ export function TicketsPage({ orderId }: { orderId: number }) {
   const auth = useAuth()
   if (auth.status !== 'signedIn') {
     const signIn = signInPath(orderTicketsPath(orderId))
-    return (
-      <p>
-        <Link to={signIn}>
-          Sign in
-        </Link>{' '}
-        to see your Tickets.
-      </p>
-    )
+    return <SignInPrompt to={signIn}>to see your Tickets.</SignInPrompt>
   }
   return <SignedInTickets orderId={orderId} />
 }
@@ -32,46 +27,52 @@ function SignedInTickets({ orderId }: { orderId: number }) {
 
   if (issued.kind === 'failed') {
     return issued.error instanceof NotFoundError ? (
-      <p role="alert">
+      <ErrorState>
         This Order does not exist. <Link to="/">See all Events</Link>
-      </p>
+      </ErrorState>
     ) : (
-      <p role="alert">
-        Could not load your Tickets: {errorMessage(issued.error)}{' '}
-        <button type="button" onClick={reload}>
-          Try again
-        </button>
-      </p>
+      <ErrorState onRetry={reload}>Could not load your Tickets: {errorMessage(issued.error)}</ErrorState>
     )
   }
   if (issued.kind === 'loading') {
-    return <p>Loading your Tickets…</p>
+    return <Loading>Loading your Tickets…</Loading>
   }
   const { order, tickets } = issued.value
+  const paid = order.status === 'PAID'
   return (
-    <>
-      <h1>Your Tickets</h1>
-      <p className="show-meta">
-        {order.show.eventName} · {order.show.venueName} ·{' '}
-        {formatShowTime(order.show.startsAt, order.show.endsAt, order.show.venueTimeZone)}
-      </p>
+    <div className="checkout">
+      <BookingSteps current={paid ? 'Tickets' : 'Order'} />
+      {paid ? (
+        <div className="success-hero">
+          <span className="state-icon">
+            <Icon name="check" size={30} />
+          </span>
+          <h1>Your Tickets</h1>
+          <p>You're all set. Show the QR of each Ticket at the door.</p>
+        </div>
+      ) : (
+        <h1>Your Tickets</h1>
+      )}
       <section className="selection" aria-live="polite">
-        {order.status === 'PAID' ? (
+        <ShowSummaryHead show={order.show} />
+        {paid ? (
           <>
-            <p role="status" className="hold-message">
+            <p role="status" className="notice success">
               Payment succeeded. You have {tickets.length} {tickets.length === 1 ? 'Ticket' : 'Tickets'}, one for each
               seat.
             </p>
-            <ul>
+            <ul className="ticket-stubs">
               {tickets.map((ticket) => (
-                <li key={ticket.id}>
-                  <span>
-                    {ticket.seatLabel} · {categoryName(ticket.category)}
+                <li key={ticket.id} className="ticket-stub">
+                  <span className="ticket-stub-seat">
+                    {ticket.seatLabel}
+                    <span>{categoryName(ticket.category)}</span>
                   </span>
-                  <span>
+                  <span className="ticket-stub-ref">
                     Ticket reference <strong className="ticket-reference">{ticket.reference}</strong>
                   </span>
-                  <Link to={ticketPath(ticket.id)}>
+                  <Link className="btn small primary" to={ticketPath(ticket.id)}>
+                    <Icon name="qr" size={16} />
                     Show QR
                   </Link>
                 </li>
@@ -93,6 +94,6 @@ function SignedInTickets({ orderId }: { orderId: number }) {
           </p>
         )}
       </section>
-    </>
+    </div>
   )
 }

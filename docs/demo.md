@@ -28,7 +28,7 @@ Open a terminal in the repository root for the SQL queries:
 docker compose exec postgres psql -U ticket_booking -d ticket_booking
 ```
 
-Every scenario uses **Event 1 at Venue A**: the Concert **Hòa nhạc Mùa Thu** at **Sân khấu Tràng An** in Hà Nội. On the home page, choose **Choose seats →** on its Sân khấu Tràng An Show (the first of its two) to open the seat map; searching for `mùa thu` or choosing the city Hà Nội narrows the list to find it quickly. Rows A and B are Premium (250,000 ₫), rows C to E Standard (150,000 ₫).
+Every scenario uses **Event 1 at Venue A**: the Concert **Hòa nhạc Mùa Thu** at **Sân khấu Tràng An** in Hà Nội. On the home page, choose its Sân khấu Tràng An Show (the first of its two, marked with a pink arrow) to open the seat map; searching for `mùa thu` or choosing the city Hà Nội narrows the list to find it quickly. Rows A and B are Premium (250,000 ₫), rows C to E Standard (150,000 ₫).
 
 ## Browse the catalogue
 
@@ -220,7 +220,7 @@ A failure settles only that attempt: the Order stays Pending until the same dead
 
 Cancelling releases the seats at once and rejects the payment still open for it (case K-03).
 
-1. **Window 1**: hold D1 and D2, check out, choose **Pay 300.000 ₫** and note the attempt number. Go back to the Order with **← Your Order** at the top of the gateway and choose **Cancel Order**. The Order is Cancelled.
+1. **Window 1**: hold D1 and D2, check out, choose **Pay 300.000 ₫** and note the attempt number. Go back to the Order with the **Your Order** link at the top of the gateway and choose **Cancel Order**. The Order is Cancelled.
 2. **Window 2**: reload the seat map. D1 and D2 are available at once, without waiting for the deadline.
 3. **The API tab**: send `{"outcome": "SUCCESS"}` for that attempt. The response is 409 `PAYMENT_REJECTED` with the Order `CANCELLED`.
 4. Run the queries:

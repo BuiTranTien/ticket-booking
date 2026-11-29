@@ -1,9 +1,11 @@
-import { Link } from 'react-router'
 import { useState, type FormEvent } from 'react'
 import { changePassword, FormError, useAuth } from './auth'
 import { FieldError } from './FieldError'
 import { accountPath, signInPath } from './paths'
+import { Icon, PageHeader, SignInPrompt } from './ui'
 import { errorMessage } from './useRemote'
+
+const ROLE_NAMES = { CUSTOMER: 'Customer', ORGANIZER: 'Organizer', ADMIN: 'Admin' } as const
 
 /** The signed-in Account's details, and changing its password. */
 export function AccountPage() {
@@ -11,27 +13,38 @@ export function AccountPage() {
 
   if (auth.status !== 'signedIn') {
     const signIn = signInPath(accountPath())
-    return (
-      <p>
-        <Link to={signIn}>
-          Sign in
-        </Link>{' '}
-        to see your account.
-      </p>
-    )
+    return <SignInPrompt to={signIn}>to see your account.</SignInPrompt>
   }
 
+  const { fullName, email, role } = auth.account
   return (
-    <>
-      <h1>Your account</h1>
-      <dl className="account-details">
-        <dt>Name</dt>
-        <dd>{auth.account.fullName}</dd>
-        <dt>Email</dt>
-        <dd>{auth.account.email}</dd>
-      </dl>
-      <ChangePasswordForm />
-    </>
+    <div className="narrow">
+      <PageHeader eyebrow="Settings" title="Your account" />
+      <div className="stack">
+        <section className="card">
+          <div className="profile">
+            <span className="avatar large" aria-hidden="true">
+              {(fullName.trim() || email).charAt(0)}
+            </span>
+            <div>
+              <h2>{fullName}</h2>
+              <p>
+                <span className="badge role">{ROLE_NAMES[role]}</span>
+              </p>
+            </div>
+          </div>
+          <dl className="account-details">
+            <dt>Name</dt>
+            <dd>{fullName}</dd>
+            <dt>Email</dt>
+            <dd>{email}</dd>
+          </dl>
+        </section>
+        <section className="card">
+          <ChangePasswordForm />
+        </section>
+      </div>
+    </div>
   )
 }
 
@@ -62,8 +75,11 @@ function ChangePasswordForm() {
 
   const fields = error?.fieldErrors ?? {}
   return (
-    <form className="sign-in" onSubmit={submit} noValidate>
-      <h2>Change password</h2>
+    <form className="form" onSubmit={submit} noValidate>
+      <h2 className="card-title">
+        <Icon name="lock" />
+        Change password
+      </h2>
       <label>
         Current password
         <input
@@ -94,8 +110,16 @@ function ChangePasswordForm() {
         </span>
         <FieldError id="new-password-error" label="New password" messages={fields.newPassword} />
       </label>
-      {error && <p role="alert">{error.message}</p>}
-      {changed && <p role="status">Your password has been changed. Other browsers have been signed out.</p>}
+      {error && (
+        <p role="alert" className="notice danger">
+          {error.message}
+        </p>
+      )}
+      {changed && (
+        <p role="status" className="notice success">
+          Your password has been changed. Other browsers have been signed out.
+        </p>
+      )}
       <button type="submit" disabled={submitting}>
         {submitting ? 'Changing…' : 'Change password'}
       </button>

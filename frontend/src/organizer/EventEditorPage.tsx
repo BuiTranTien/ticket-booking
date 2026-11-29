@@ -12,6 +12,7 @@ import {
   organizerEventsPath,
   showPreviewPath,
 } from '../paths'
+import { BackLink, ErrorState, Icon, Loading, PageHeader } from '../ui'
 import { errorMessage, useRemote } from '../useRemote'
 import {
   ConflictError,
@@ -33,16 +34,24 @@ export function NewEventPage() {
   const navigate = useNavigate()
   return (
     <>
-      <Link to={organizerEventsPath()}>← My events</Link>
-      <h1>New Event</h1>
-      <EventForm
-        initial={{ name: '', description: '', genre: null }}
-        submitLabel="Create Draft"
-        onSubmit={async (details) => {
-          const event = await createEvent(details)
-          navigate(organizerEventPath(event.id))
-        }}
-      />
+      <BackLink to={organizerEventsPath()}>My events</BackLink>
+      <div className="narrow">
+        <PageHeader
+          eyebrow="Organizer"
+          title="New Event"
+          subtitle="Only a name is needed now; fill in the rest before publishing."
+        />
+        <section className="card">
+          <EventForm
+            initial={{ name: '', description: '', genre: null }}
+            submitLabel="Create Draft"
+            onSubmit={async (details) => {
+              const event = await createEvent(details)
+              navigate(organizerEventPath(event.id))
+            }}
+          />
+        </section>
+      </div>
     </>
   )
 }
@@ -56,18 +65,13 @@ export function EventEditorPage({ eventId }: { eventId: number }) {
 
   return (
     <>
-      <Link to={organizerEventsPath()}>← My events</Link>
-      {state.kind === 'loading' && !current && <p>Loading the Event…</p>}
+      <BackLink to={organizerEventsPath()}>My events</BackLink>
+      {state.kind === 'loading' && !current && <Loading>Loading the Event…</Loading>}
       {state.kind === 'failed' &&
         (state.error instanceof NotFoundError ? (
-          <p role="alert">This Event does not exist.</p>
+          <ErrorState>This Event does not exist.</ErrorState>
         ) : (
-          <p role="alert">
-            Could not load the Event: {errorMessage(state.error)}{' '}
-            <button type="button" className="link" onClick={reload}>
-              Try again
-            </button>
-          </p>
+          <ErrorState onRetry={reload}>Could not load the Event: {errorMessage(state.error)}</ErrorState>
         ))}
       {current && <EventEditor event={current} onChanged={setEvent} />}
     </>
@@ -77,25 +81,42 @@ export function EventEditorPage({ eventId }: { eventId: number }) {
 function EventEditor({ event, onChanged }: { event: OrganizerEvent; onChanged: (event: OrganizerEvent) => void }) {
   return (
     <>
-      <h1>
-        {event.name}{' '}
-        <span className={`badge status-${event.status.toLowerCase()}`}>{eventStatusName(event.status)}</span>
-      </h1>
-      <Publishing event={event} onChanged={onChanged} />
-      <section aria-labelledby="details-heading">
-        <h2 id="details-heading">Details</h2>
-        <EventForm
-          initial={{ name: event.name, description: event.description, genre: event.genre }}
-          submitLabel="Save details"
-          published={event.status === 'PUBLISHED'}
-          onSubmit={async (details) => onChanged(await updateEvent(event.id, details))}
-        />
-      </section>
-      <EventImage event={event} onChanged={onChanged} />
+      <PageHeader
+        eyebrow="Organizer · Event"
+        title={
+          <>
+            {event.name}{' '}
+            <span className={`badge status-${event.status.toLowerCase()}`}>{eventStatusName(event.status)}</span>
+          </>
+        }
+        actions={
+          <Link className="btn" to={eventRevenuePath(event.id)}>
+            <Icon name="chart" size={17} />
+            See Event Revenue
+          </Link>
+        }
+      />
+      <div className="editor-layout">
+        <div className="stack">
+          <section className="card" aria-labelledby="details-heading">
+            <h2 id="details-heading" className="card-title">
+              <Icon name="edit" />
+              Details
+            </h2>
+            <EventForm
+              initial={{ name: event.name, description: event.description, genre: event.genre }}
+              submitLabel="Save details"
+              published={event.status === 'PUBLISHED'}
+              onSubmit={async (details) => onChanged(await updateEvent(event.id, details))}
+            />
+          </section>
+        </div>
+        <div className="stack">
+          <Publishing event={event} onChanged={onChanged} />
+          <EventImage event={event} onChanged={onChanged} />
+        </div>
+      </div>
       <Shows event={event} onChanged={onChanged} />
-      <p>
-        <Link to={eventRevenuePath(event.id)}>See Event Revenue</Link>
-      </p>
     </>
   )
 }
@@ -117,8 +138,14 @@ function Publishing({ event, onChanged }: { event: OrganizerEvent; onChanged: (e
   }
 
   return (
-    <section className="publishing" aria-labelledby="publishing-heading">
-      <h2 id="publishing-heading">Publishing</h2>
+    <section
+      className={`card publishing${event.status === 'PUBLISHED' ? ' published' : ''}`}
+      aria-labelledby="publishing-heading"
+    >
+      <h2 id="publishing-heading" className="card-title">
+        <Icon name="sparkle" />
+        Publishing
+      </h2>
       {event.status === 'PUBLISHED' ? (
         <>
           <p>This Event is in the public catalogue. Unpublishing stops new Holds; existing Holds and Orders proceed.</p>
@@ -142,7 +169,11 @@ function Publishing({ event, onChanged }: { event: OrganizerEvent; onChanged: (e
           </button>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="notice danger">
+          {error}
+        </p>
+      )}
     </section>
   )
 }
@@ -188,7 +219,7 @@ function EventForm({
 
   const fields = error?.fieldErrors ?? {}
   return (
-    <form className="sign-in organizer-form" onSubmit={submit} noValidate>
+    <form className="form" onSubmit={submit} noValidate>
       <label>
         Name
         <input
@@ -232,8 +263,16 @@ function EventForm({
         </select>
         <FieldError id="event-genre-error" label="Genre" messages={fields.genre} />
       </label>
-      {error && <p role="alert">{error.message}</p>}
-      {saved && <p role="status">Saved.</p>}
+      {error && (
+        <p role="alert" className="notice danger">
+          {error.message}
+        </p>
+      )}
+      {saved && (
+        <p role="status" className="notice success">
+          Saved.
+        </p>
+      )}
       <button type="submit" disabled={submitting}>
         {submitting ? 'Saving…' : submitLabel}
       </button>
@@ -269,19 +308,31 @@ function EventImage({ event, onChanged }: { event: OrganizerEvent; onChanged: (e
   }
 
   return (
-    <section aria-labelledby="image-heading">
-      <h2 id="image-heading">Image</h2>
+    <section className="card" aria-labelledby="image-heading">
+      <h2 id="image-heading" className="card-title">
+        <Icon name="image" />
+        Image
+      </h2>
       {event.imageUrl ? (
-        <img className="event-image organizer-image" src={event.imageUrl} alt={`Image of ${event.name}`} />
+        <div className="image-frame">
+          <img className="event-image" src={event.imageUrl} alt={`Image of ${event.name}`} />
+        </div>
       ) : (
-        <p>No image yet: the catalogue shows a placeholder.</p>
+        <div className="image-frame image-empty">
+          <Icon name="image" size={28} />
+          <p>No image yet: the catalogue shows a placeholder.</p>
+        </div>
       )}
       <label className="upload">
         {event.imageUrl ? 'Replace the image' : 'Upload an image'} (JPEG, PNG or WebP, at most 5 MB){' '}
         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => void upload(e)} />
       </label>
-      {busy && <p role="status">Uploading…</p>}
-      {error && <p role="alert">{error}</p>}
+      {busy && <Loading>Uploading…</Loading>}
+      {error && (
+        <p role="alert" className="notice danger">
+          {error}
+        </p>
+      )}
     </section>
   )
 }
@@ -306,52 +357,81 @@ function Shows({ event, onChanged }: { event: OrganizerEvent; onChanged: (event:
   }
 
   return (
-    <section aria-labelledby="shows-heading">
-      <h2 id="shows-heading">Shows</h2>
-      <p>
-        <Link to={newShowPath(event.id)}>+ Add a Show</Link>
-      </p>
+    <section className="card" aria-labelledby="shows-heading">
+      <div className="card-header">
+        <h2 id="shows-heading" className="card-title">
+          <Icon name="calendar" />
+          Shows
+        </h2>
+        <Link className="btn small primary" to={newShowPath(event.id)}>
+          <Icon name="plus" size={16} />
+          Add a Show
+        </Link>
+      </div>
       {event.shows.length === 0 ? (
-        <p>No Shows yet.</p>
+        <p className="hint">No Shows yet.</p>
       ) : (
-        <table className="organizer-table">
-          <thead>
-            <tr>
-              <th scope="col">When</th>
-              <th scope="col">Venue</th>
-              <th scope="col">Prices</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {event.shows.map((show) => (
-              <tr key={show.id}>
-                <td>{formatShowTime(show.startsAt, show.endsAt, show.venue.timeZone)}</td>
-                <td>
-                  {show.venue.name} · {show.venue.city}
-                </td>
-                <td>
-                  Standard {formatVnd(show.prices.standard)} · Premium {formatVnd(show.prices.premium)}
-                </td>
-                <td className="row-actions">
-                  <Link to={showPreviewPath(show.id)}>Preview</Link>
-                  {show.changeable ? (
-                    <>
-                      <Link to={editShowPath(show.id)}>Change</Link>
-                      <button type="button" className="link" disabled={busy} onClick={() => void remove(show.id)}>
-                        Remove
-                      </button>
-                    </>
-                  ) : (
-                    <span className="hint">Held: fixed</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-card">
+          <div className="table-scroll">
+            <table className="organizer-table">
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Venue</th>
+                  <th scope="col">Prices</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {event.shows.map((show) => (
+                  <tr key={show.id}>
+                    <td>{formatShowTime(show.startsAt, show.endsAt, show.venue.timeZone)}</td>
+                    <td>
+                      {show.venue.name} · {show.venue.city}
+                    </td>
+                    <td>
+                      <span className="cell-sub">Standard {formatVnd(show.prices.standard)}</span>
+                      <span className="cell-sub">Premium {formatVnd(show.prices.premium)}</span>
+                    </td>
+                    <td>
+                      <span className="row-actions">
+                        <Link className="btn small" to={showPreviewPath(show.id)}>
+                          <Icon name="eye" size={15} />
+                          Preview
+                        </Link>
+                        {show.changeable ? (
+                          <>
+                            <Link className="btn small" to={editShowPath(show.id)}>
+                              <Icon name="edit" size={15} />
+                              Change
+                            </Link>
+                            <button
+                              type="button"
+                              className="small danger"
+                              disabled={busy}
+                              onClick={() => void remove(show.id)}
+                            >
+                              <Icon name="trash" size={15} />
+                              Remove
+                            </button>
+                          </>
+                        ) : (
+                          <span className="hint">Held: fixed</span>
+                        )}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="notice danger">
+          {error}
+        </p>
+      )}
     </section>
   )
 }

@@ -4,6 +4,7 @@ import { useAuth } from './auth'
 import { categoryName, formatShowTime, ticketStatusName } from './format'
 import { myTicketsPath, signInPath, ticketPath } from './paths'
 import { TicketQrThumbnail } from './TicketQr'
+import { DateTile, EmptyState, ErrorState, Icon, Loading, PageHeader, SignInPrompt } from './ui'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -14,14 +15,7 @@ export function MyTicketsPage() {
   const auth = useAuth()
   if (auth.status !== 'signedIn') {
     const signIn = signInPath(myTicketsPath())
-    return (
-      <p>
-        <Link to={signIn}>
-          Sign in
-        </Link>{' '}
-        to see your Tickets.
-      </p>
-    )
+    return <SignInPrompt to={signIn}>to see your Tickets.</SignInPrompt>
   }
   return <SignedInMyTickets />
 }
@@ -30,26 +24,30 @@ function SignedInMyTickets() {
   const [mine, reload] = useRemote(fetchMyTickets, 'mine')
 
   if (mine.kind === 'failed') {
-    return (
-      <p role="alert">
-        Could not load your Tickets: {errorMessage(mine.error)}{' '}
-        <button type="button" onClick={reload}>
-          Try again
-        </button>
-      </p>
-    )
+    return <ErrorState onRetry={reload}>Could not load your Tickets: {errorMessage(mine.error)}</ErrorState>
   }
   if (mine.kind === 'loading') {
-    return <p>Loading your Tickets…</p>
+    return <Loading>Loading your Tickets…</Loading>
   }
   const { shows } = mine.value
   return (
     <>
-      <h1>My tickets</h1>
+      <PageHeader
+        eyebrow="Your account"
+        title="My tickets"
+        subtitle="Open a Ticket to show its QR full screen at the door."
+      />
       {shows.length === 0 ? (
-        <p>
-          You have no Tickets yet. <Link to="/">See all Events</Link>
-        </p>
+        <EmptyState
+          title="You have no Tickets yet."
+          action={
+            <Link className="btn primary" to="/">
+              See all Events
+            </Link>
+          }
+        >
+          Tickets appear here as soon as an Order is paid.
+        </EmptyState>
       ) : (
         <>
           {shows.map((group) => (
@@ -71,11 +69,16 @@ function ShowGroup({ group }: { group: ShowTickets }) {
   const { show, hasTakenPlace } = group
   return (
     <section className="selection ticket-show">
-      <h2>{show.eventName}</h2>
-      <p className="show-meta">
-        {show.venueName} · {formatShowTime(show.startsAt, show.endsAt, show.venueTimeZone)}
-      </p>
-      {hasTakenPlace && <p className="taken-place">Show has taken place</p>}
+      <div className="ticket-show-head">
+        <DateTile startsAt={show.startsAt} timeZone={show.venueTimeZone} />
+        <div>
+          <h2>{show.eventName}</h2>
+          <p className="show-meta">
+            {show.venueName} · {formatShowTime(show.startsAt, show.endsAt, show.venueTimeZone)}
+          </p>
+        </div>
+        {hasTakenPlace && <p className="taken-place">Show has taken place</p>}
+      </div>
       {group.orders.map((order) => (
         <div key={order.id} className="ticket-order">
           <h3>
@@ -110,8 +113,8 @@ function TicketCard({ ticket, hasTakenPlace }: { ticket: Ticket; hasTakenPlace: 
           <span className="badge valid">{ticketStatusName(ticket.status)}</span>
           {hasTakenPlace && <span className="taken-place"> · Show has taken place</span>}
         </p>
-        <Link to={open}>
-          Open QR
+        <Link to={open} className="ticket-open">
+          Open QR <Icon name="arrowRight" size={15} />
         </Link>
       </div>
     </li>

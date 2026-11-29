@@ -5,6 +5,7 @@ import { useAuth } from './auth'
 import { categoryName, formatShowTime, ticketStatusName } from './format'
 import { myTicketsPath, signInPath, ticketPath } from './paths'
 import { QrCode, useOwnedTicket } from './TicketQr'
+import { ErrorState, Icon, Loading, SignInPrompt } from './ui'
 import { errorMessage } from './useRemote'
 
 /**
@@ -15,14 +16,7 @@ export function TicketPage({ ticketId }: { ticketId: number }) {
   const auth = useAuth()
   if (auth.status !== 'signedIn') {
     const signIn = signInPath(ticketPath(ticketId))
-    return (
-      <p>
-        <Link to={signIn}>
-          Sign in
-        </Link>{' '}
-        to see your Ticket.
-      </p>
-    )
+    return <SignInPrompt to={signIn}>to see your Ticket.</SignInPrompt>
   }
   return <SignedInTicket ticketId={ticketId} />
 }
@@ -44,27 +38,26 @@ function SignedInTicket({ ticketId }: { ticketId: number }) {
 
   if (ticket.kind === 'failed') {
     return ticket.error instanceof NotFoundError ? (
-      <p role="alert">
+      <ErrorState>
         This Ticket does not exist.{' '}
         <Link to={close}>
           See my tickets
         </Link>
-      </p>
+      </ErrorState>
     ) : (
-      <p role="alert">
-        Could not load your Ticket: {errorMessage(ticket.error)}{' '}
-        <button type="button" onClick={reload}>
-          Try again
-        </button>
-      </p>
+      <ErrorState onRetry={reload}>Could not load your Ticket: {errorMessage(ticket.error)}</ErrorState>
     )
   }
   if (ticket.kind === 'loading') {
-    return <p>Loading your Ticket…</p>
+    return <Loading>Loading your Ticket…</Loading>
   }
   const { show, reference, code, seatLabel, category, status, hasTakenPlace } = ticket.value
   return (
     <div className="ticket-fullscreen" role="dialog" aria-modal="true" aria-label={`Ticket ${reference}`}>
+      <span className="ticket-fullscreen-brand">
+        <Icon name="ticket" size={16} />
+        Ticket Booking
+      </span>
       <QrCode code={code} reference={reference} className="ticket-qr-large" />
       <div className="ticket-fullscreen-details">
         <p className="ticket-event">{show.eventName}</p>
@@ -78,7 +71,8 @@ function SignedInTicket({ ticketId }: { ticketId: number }) {
           <span className="badge valid">{ticketStatusName(status)}</span>
         </p>
         {hasTakenPlace && <p className="taken-place">Show has taken place</p>}
-        <Link to={close} className="ticket-close">
+        <Link to={close} className="btn ticket-close">
+          <Icon name="close" size={16} />
           Close
         </Link>
       </div>

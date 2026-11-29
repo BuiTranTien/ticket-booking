@@ -1,9 +1,9 @@
 import { useCallback } from 'react'
-import { Link } from 'react-router'
 import { NotFoundError } from '../api'
-import { formatShowTime, formatVnd } from '../format'
+import { formatVnd } from '../format'
 import { organizerEventPath } from '../paths'
-import { SeatMap } from '../ShowPage'
+import { SeatMap, ShowBanner } from '../ShowPage'
+import { BackLink, ErrorState, Loading } from '../ui'
 import { errorMessage, useRemote } from '../useRemote'
 import { fetchShowPreview } from './api'
 
@@ -15,30 +15,22 @@ export function ShowPreviewPage({ showId }: { showId: number }) {
   const [show, reload] = useRemote(load, showId)
 
   if (show.kind === 'loading') {
-    return <p>Loading the seat map…</p>
+    return <Loading>Loading the seat map…</Loading>
   }
   if (show.kind === 'failed') {
     return show.error instanceof NotFoundError ? (
-      <p role="alert">This Show does not exist.</p>
+      <ErrorState>This Show does not exist.</ErrorState>
     ) : (
-      <p role="alert">
-        Could not load the seat map: {errorMessage(show.error)}{' '}
-        <button type="button" className="link" onClick={reload}>
-          Try again
-        </button>
-      </p>
+      <ErrorState onRetry={reload}>Could not load the seat map: {errorMessage(show.error)}</ErrorState>
     )
   }
   const { value } = show
   const available = value.seats.filter((seat) => seat.available).length
   return (
     <>
-      <Link to={organizerEventPath(value.event.id)}>← Back to the Event</Link>
-      <h1>Preview: {value.event.name}</h1>
-      <p className="show-meta">
-        {value.venue.name} · {formatShowTime(value.startsAt, value.endsAt, value.venue.timeZone)}
-      </p>
-      <p>
+      <BackLink to={organizerEventPath(value.event.id)}>Back to the Event</BackLink>
+      <ShowBanner show={value} eyebrow="Organizer preview" />
+      <p className="notice neutral">
         Premium {formatVnd(value.prices.premium)} · Standard {formatVnd(value.prices.standard)} · {available} of{' '}
         {value.seats.length} seats available
       </p>
