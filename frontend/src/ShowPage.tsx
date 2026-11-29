@@ -19,7 +19,7 @@ import { currentEmail, useAuth } from './auth'
 import { Countdown, SeatList, Total } from './BookingSummary'
 import { categoryName, formatShowTime, formatVnd } from './format'
 import { announceReservationChange, useCurrentHold } from './holds'
-import { orderPath, showPath, signInPath } from './paths'
+import { eventPath, orderPath, showPath, signInPath } from './paths'
 import { useCurrentOrder } from './orders'
 import { useSeatSelection } from './selection'
 import { BackLink, DateTile, ErrorState, Icon, Loading } from './ui'
@@ -34,7 +34,11 @@ export function ShowPage({ showId }: { showId: number }) {
 
   return (
     <>
-      <BackLink to="/">All Events</BackLink>
+      {show.kind === 'loaded' ? (
+        <BackLink to={eventPath(show.value.event.id)}>All Shows of {show.value.event.name}</BackLink>
+      ) : (
+        <BackLink to="/">All Events</BackLink>
+      )}
       {show.kind === 'loading' && <Loading>Loading the seat map…</Loading>}
       {show.kind === 'failed' &&
         (show.error instanceof NotFoundError ? (

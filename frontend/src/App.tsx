@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useParams } from 'react-router'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import { catalogueUrl, searchFromQuery } from './catalogueSearch'
+import { EventPage } from './EventPage'
 import { currentEmail, logOut, restoreSession, useAuth, type Role } from './auth'
 import { AccountPage } from './AccountPage'
 import { AccountsPage } from './admin/AccountsPage'
@@ -55,6 +57,7 @@ export function App() {
       <header className="app-header">
         <div className="container header-inner">
           <Brand />
+          <HeaderSearch />
           <AccountMenu key={location.pathname} here={here} onSignInScreen={onSignInScreen} />
         </div>
       </header>
@@ -74,6 +77,7 @@ export function App() {
         <main className={location.pathname === '/' ? 'app-main wide' : 'app-main'} key={currentEmail(auth) ?? 'anonymous'}>
           <Routes>
             <Route path="/" element={<CataloguePage />} />
+            <Route path="/events/:id" element={<WithId render={(id) => <EventPage key={id} eventId={id} />} />} />
             <Route path="/shows/:id" element={<WithId render={(id) => <ShowPage key={id} showId={id} />} />} />
             <Route path="/sign-in" element={<SignInPage />} />
             <Route path="/register" element={<RegisterPage />} />
@@ -127,6 +131,44 @@ export function App() {
       )}
       <Footer />
     </>
+  )
+}
+
+/**
+ * The catalogue's keyword search, in the header of every screen. Submitting it opens the catalogue
+ * with that keyword; on the catalogue it keeps the Genre, city and dates and starts from the first
+ * page. On the catalogue the box shows the keyword in its URL.
+ */
+function HeaderSearch() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const onCatalogue = location.pathname === '/'
+  const inUrl = onCatalogue ? (searchFromQuery(location.search).keyword ?? '') : ''
+  const [keyword, setKeyword] = useState(inUrl)
+
+  // Clearing the filters, or the back button, changes the keyword in the URL.
+  useEffect(() => setKeyword(inUrl), [inUrl])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const current = onCatalogue ? searchFromQuery(location.search) : {}
+    navigate(catalogueUrl({ ...current, keyword: keyword.trim() || undefined, page: undefined }))
+  }
+
+  return (
+    <form className="header-search" role="search" onSubmit={submit}>
+      <Icon name="search" size={18} />
+      <label className="visually-hidden" htmlFor="header-search">
+        Search Events
+      </label>
+      <input
+        id="header-search"
+        type="search"
+        placeholder="Search Events by name or description"
+        value={keyword}
+        onChange={(event) => setKeyword(event.target.value)}
+      />
+    </form>
   )
 }
 

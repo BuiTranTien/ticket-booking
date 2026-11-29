@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import type { EventSummary, Genre } from './api'
+import { genreName } from './format'
 
 /**
  * The shared building blocks of every screen: icons, page headers, back links, and the loading,
@@ -275,5 +277,33 @@ export function Meter({ sold, capacity, label = false }: { sold: number; capacit
         <span style={{ width: `${share}%` }} />
       </span>
     </span>
+  )
+}
+
+/** The icon on a Genre's placeholder, shown when its Event has no image. */
+function genreIcon(genre: Genre): IconName {
+  switch (genre) {
+    case 'CONCERT':
+      return 'music'
+    case 'THEATRE':
+      return 'mask'
+    case 'SPORTS':
+      return 'trophy'
+    case 'CONFERENCE':
+      return 'mic'
+    case 'OTHER':
+      return 'sparkle'
+  }
+}
+
+/** An Event's image, or its Genre on a tinted panel when it has none. Decorative: the name is beside it. */
+export function EventArt({ event }: { event: Pick<EventSummary, 'imageUrl' | 'genre'> }) {
+  return event.imageUrl ? (
+    <img className="event-image" src={event.imageUrl} alt="" loading="lazy" />
+  ) : (
+    <div className="event-image placeholder" aria-hidden="true">
+      <Icon name={genreIcon(event.genre)} size={40} />
+      <span>{genreName(event.genre)}</span>
+    </div>
   )
 }

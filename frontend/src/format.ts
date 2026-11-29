@@ -22,6 +22,17 @@ export function formatShowTime(startsAt: string, endsAt: string, venueTimeZone: 
   return `${start.format(new Date(startsAt))}–${end.format(new Date(endsAt))}`
 }
 
+/** A Show's date alone, at its Venue, e.g. "Sun, Dec 6, 2026". */
+export function formatShowDate(startsAt: string, venueTimeZone: string): string {
+  return new Intl.DateTimeFormat('en', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: venueTimeZone,
+  }).format(new Date(startsAt))
+}
+
 export function genreName(genre: Genre): string {
   switch (genre) {
     case 'CONCERT':
