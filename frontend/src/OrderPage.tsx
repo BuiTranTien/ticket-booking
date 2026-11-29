@@ -2,10 +2,11 @@ import { Link, useNavigate } from 'react-router'
 import { useCallback, useEffect, useState } from 'react'
 import { cancelOrder, fetchOrder, NotFoundError, startPayment, type Order } from './api'
 import { useAuth } from './auth'
-import { Countdown, SeatList, Total } from './BookingSummary'
-import { formatShowTime, formatVnd } from './format'
+import { Countdown, SeatList, ShowSummaryHead, Total } from './BookingSummary'
+import { formatVnd } from './format'
 import { announceReservationChange, onChangedElsewhere } from './holds'
 import { orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './paths'
+import { BackLink, BookingSteps, ErrorState, Icon, Loading, SignInPrompt } from './ui'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -17,14 +18,7 @@ export function OrderPage({ orderId }: { orderId: number }) {
   const auth = useAuth()
   if (auth.status !== 'signedIn') {
     const signIn = signInPath(orderPath(orderId))
-    return (
-      <p>
-        <Link to={signIn}>
-          Sign in
-        </Link>{' '}
-        to see your Order.
-      </p>
-    )
+    return <SignInPrompt to={signIn}>to see your Order.</SignInPrompt>
   }
   return <SignedInOrder orderId={orderId} />
 }
@@ -44,20 +38,15 @@ function SignedInOrder({ orderId }: { orderId: number }) {
 
   if (order.kind === 'failed') {
     return order.error instanceof NotFoundError ? (
-      <p role="alert">
+      <ErrorState>
         This Order does not exist. <Link to="/">See all Events</Link>
-      </p>
+      </ErrorState>
     ) : (
-      <p role="alert">
-        Could not load your Order: {errorMessage(order.error)}{' '}
-        <button type="button" onClick={reload}>
-          Try again
-        </button>
-      </p>
+      <ErrorState onRetry={reload}>Could not load your Order: {errorMessage(order.error)}</ErrorState>
     )
   }
   if (shown === undefined) {
-    return <p>Loading your Order…</p>
+    return <Loading>Loading your Order…</Loading>
   }
   return <OrderDetails order={shown} onChanged={setShown} onReload={reload} />
 }
@@ -120,17 +109,13 @@ function OrderDetails({
   const countdownEnded = useCallback(() => onReload(), [onReload])
 
   return (
-    <>
-      <Link to={back}>
-        ← Seat map
-      </Link>
+    <div className="checkout">
+      <BackLink to={back}>Seat map</BackLink>
+      <BookingSteps current={order.status === 'PAID' ? 'Tickets' : 'Order'} />
       <h1>Your Order</h1>
-      <p className="show-meta">
-        {order.show.eventName} · {order.show.venueName} ·{' '}
-        {formatShowTime(order.show.startsAt, order.show.endsAt, order.show.venueTimeZone)}
-      </p>
 
       <section className="selection" aria-live="polite">
+        <ShowSummaryHead show={order.show} />
         {message && (
           <p role="alert" className="hold-message">
             {message}
@@ -150,7 +135,7 @@ function OrderDetails({
           </p>
         )}
         {order.status === 'CANCELLED' && (
-          <p role="status" className="hold-message">
+          <p role="status" className="notice neutral">
             You cancelled this Order and its seats were released.{' '}
             <Link to={back}>
               Select seats again
@@ -158,7 +143,7 @@ function OrderDetails({
           </p>
         )}
         {order.status === 'PAID' && (
-          <p role="status" className="hold-message">
+          <p role="status" className="notice success">
             This Order is paid.{' '}
             <Link to={orderTicketsPath(order.id)}>
               See your Tickets
@@ -178,18 +163,22 @@ function OrderDetails({
             </p>
             <div className="actions">
               <button type="button" className="primary" disabled={busy} onClick={() => void pay()}>
+                <Icon name="card" size={18} />
                 Pay {formatVnd(order.total)}
               </button>
-              <button type="button" disabled={busy} onClick={() => void cancel()}>
+              <button type="button" className="danger" disabled={busy} onClick={() => void cancel()}>
                 Cancel Order
               </button>
             </div>
           </>
         )}
-        <button type="button" className="link" onClick={onReload}>
-          Refresh
-        </button>
+        <div className="refresh-link">
+          <button type="button" className="link" onClick={onReload}>
+            <Icon name="refresh" size={15} />
+            Refresh
+          </button>
+        </div>
       </section>
-    </>
+    </div>
   )
 }

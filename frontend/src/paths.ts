@@ -3,6 +3,14 @@
  * (`App.tsx`) maps them to screens; nginx serves index.html for every path.
  */
 
+/**
+ * A Published Event with its Shows, to choose one. `query` (a catalogue search, without `?`) keeps
+ * only the Shows that match it, as the home page's search did.
+ */
+export function eventPath(eventId: number, query = ''): string {
+  return query ? `/events/${eventId}?${query}` : `/events/${eventId}`
+}
+
 export function showPath(showId: number): string {
   return `/shows/${showId}`
 }

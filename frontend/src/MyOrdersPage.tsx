@@ -4,6 +4,7 @@ import { fetchOrderHistory, ORDER_STATUSES, type OrderStatus, type OrderSummary 
 import { useAuth } from './auth'
 import { formatShowTime, formatVnd, orderStatusName } from './format'
 import { myOrdersPath, orderPath, orderTicketsPath, signInPath } from './paths'
+import { DateTile, EmptyState, ErrorState, Icon, Loading, PageHeader, SignInPrompt } from './ui'
 import { errorMessage, useRemote } from './useRemote'
 
 /** What the history shows: Orders in one status, or all of them, one page (from 0) at a time. */
@@ -22,14 +23,7 @@ export function MyOrdersPage() {
   const auth = useAuth()
   if (auth.status !== 'signedIn') {
     const signIn = signInPath(myOrdersPath())
-    return (
-      <p>
-        <Link to={signIn}>
-          Sign in
-        </Link>{' '}
-        to see your Orders.
-      </p>
-    )
+    return <SignInPrompt to={signIn}>to see your Orders.</SignInPrompt>
   }
   return <SignedInMyOrders />
 }
@@ -45,39 +39,46 @@ function SignedInMyOrders() {
 
   return (
     <>
-      <h1>My orders</h1>
-      <label className="order-filter">
-        Status{' '}
-        <select
-          value={view.status ?? ''}
-          onChange={(event) => apply({ status: ORDER_STATUSES.find((status) => status === event.target.value) })}
-        >
-          <option value="">All</option>
-          {ORDER_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {orderStatusName(status)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {history.kind === 'loading' && <p>Loading your Orders…</p>}
-      {history.kind === 'failed' && (
-        <p role="alert">
-          Could not load your Orders: {errorMessage(history.error)}{' '}
-          <button type="button" onClick={reload}>
-            Try again
+      <PageHeader eyebrow="Your account" title="My orders" subtitle="Every Order you have made, newest first." />
+      <div className="filter-bar">
+        <div className="pills" role="group" aria-label="Status">
+          <button type="button" className="pill" aria-pressed={!view.status} onClick={() => apply({})}>
+            All
           </button>
-        </p>
+          {ORDER_STATUSES.map((status) => (
+            <button
+              key={status}
+              type="button"
+              className="pill"
+              aria-pressed={view.status === status}
+              onClick={() => apply({ status })}
+            >
+              {orderStatusName(status)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {history.kind === 'loading' && <Loading>Loading your Orders…</Loading>}
+      {history.kind === 'failed' && (
+        <ErrorState onRetry={reload}>Could not load your Orders: {errorMessage(history.error)}</ErrorState>
       )}
       {history.kind === 'loaded' && (
         <>
           {history.value.totalItems === 0 ? (
             view.status ? (
-              <p>You have no {orderStatusName(view.status)} Orders.</p>
+              <EmptyState icon="list" title={`You have no ${orderStatusName(view.status)} Orders.`} />
             ) : (
-              <p>
-                You have no Orders yet. <Link to="/">See all Events</Link>
-              </p>
+              <EmptyState
+                icon="list"
+                title="You have no Orders yet."
+                action={
+                  <Link className="btn primary" to="/">
+                    See all Events
+                  </Link>
+                }
+              >
+                Choose seats for an Event to make your first Order.
+              </EmptyState>
             )
           ) : (
             <ul className="order-list">
@@ -101,7 +102,7 @@ function SignedInMyOrders() {
                 disabled={history.value.page === 0}
                 onClick={() => apply({ ...view, page: history.value.page - 1 })}
               >
-                ← Previous
+                <Icon name="chevronLeft" size={16} /> Previous
               </button>
               <span>
                 Page {history.value.page + 1} of {history.value.totalPages}
@@ -111,7 +112,7 @@ function SignedInMyOrders() {
                 disabled={history.value.page + 1 >= history.value.totalPages}
                 onClick={() => apply({ ...view, page: history.value.page + 1 })}
               >
-                Next →
+                Next <Icon name="chevronRight" size={16} />
               </button>
             </nav>
           )}
@@ -147,21 +148,28 @@ function OrderEntry({ order }: { order: OrderSummary }) {
   const action = order.status === 'PAID' ? 'See Tickets' : order.status === 'PENDING' ? 'Continue to payment' : 'View Order'
   return (
     <li className="selection order-entry">
-      <h2>
-        <Link to={open}>
-          {show.eventName}
-        </Link>
-      </h2>
-      <p className="show-meta">
-        {show.venueName} · {formatShowTime(show.startsAt, show.endsAt, show.venueTimeZone)}
-      </p>
-      <p>
-        <span className={`badge order-status ${order.status.toLowerCase()}`}>{orderStatusName(order.status)}</span>{' '}
-        Order {order.id} · {order.seatCount} {order.seatCount === 1 ? 'seat' : 'seats'} ·{' '}
-        <strong>{formatVnd(order.total)}</strong>
-      </p>
-      <p className="hint">{happened(order)}</p>
-      <Link to={open} aria-label={`${action}: Order ${order.id}`}>
+      <DateTile startsAt={show.startsAt} timeZone={show.venueTimeZone} />
+      <div>
+        <h2>
+          <Link to={open}>
+            {show.eventName}
+          </Link>
+        </h2>
+        <p className="show-meta">
+          {show.venueName} · {formatShowTime(show.startsAt, show.endsAt, show.venueTimeZone)}
+        </p>
+        <p>
+          <span className={`badge order-status ${order.status.toLowerCase()}`}>{orderStatusName(order.status)}</span>{' '}
+          Order {order.id} · {order.seatCount} {order.seatCount === 1 ? 'seat' : 'seats'} ·{' '}
+          <strong>{formatVnd(order.total)}</strong>
+        </p>
+        <p className="hint">{happened(order)}</p>
+      </div>
+      <Link
+        to={open}
+        className={order.status === 'PENDING' ? 'btn primary' : 'btn'}
+        aria-label={`${action}: Order ${order.id}`}
+      >
         {action}
       </Link>
     </li>

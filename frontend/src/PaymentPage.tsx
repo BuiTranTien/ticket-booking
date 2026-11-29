@@ -11,10 +11,10 @@ import {
   type PaymentOutcome,
 } from './api'
 import { useAuth } from './auth'
-import { Countdown, SeatList, Total } from './BookingSummary'
-import { formatShowTime } from './format'
+import { Countdown, SeatList, ShowSummaryHead, Total } from './BookingSummary'
 import { announceReservationChange, onChangedElsewhere } from './holds'
 import { orderPath, orderTicketsPath, paymentPath, showPath, signInPath } from './paths'
+import { BackLink, BookingSteps, ErrorState, Icon, Loading, SignInPrompt } from './ui'
 import { errorMessage, useRemote } from './useRemote'
 
 /**
@@ -27,14 +27,7 @@ export function PaymentPage({ attemptId }: { attemptId: number }) {
   const auth = useAuth()
   if (auth.status !== 'signedIn') {
     const signIn = signInPath(paymentPath(attemptId))
-    return (
-      <p>
-        <Link to={signIn}>
-          Sign in
-        </Link>{' '}
-        to continue your payment.
-      </p>
-    )
+    return <SignInPrompt to={signIn}>to continue your payment.</SignInPrompt>
   }
   return <SignedInPayment attemptId={attemptId} />
 }
@@ -55,20 +48,15 @@ function SignedInPayment({ attemptId }: { attemptId: number }) {
 
   if (attempt.kind === 'failed') {
     return attempt.error instanceof NotFoundError ? (
-      <p role="alert">
+      <ErrorState>
         This payment does not exist. <Link to="/">See all Events</Link>
-      </p>
+      </ErrorState>
     ) : (
-      <p role="alert">
-        Could not load your payment: {errorMessage(attempt.error)}{' '}
-        <button type="button" onClick={reload}>
-          Try again
-        </button>
-      </p>
+      <ErrorState onRetry={reload}>Could not load your payment: {errorMessage(attempt.error)}</ErrorState>
     )
   }
   if (shown === undefined) {
-    return <p>Loading your payment…</p>
+    return <Loading>Loading your payment…</Loading>
   }
   return <Gateway attempt={shown} onChanged={setShown} onReload={reload} />
 }
@@ -158,17 +146,13 @@ function Gateway({
   const canRetry = attempt.status === 'FAILED' && order.status === 'PENDING'
 
   return (
-    <>
-      <Link to={orderPath(order.id)}>
-        ← Your Order
-      </Link>
+    <div className="checkout">
+      <BackLink to={orderPath(order.id)}>Your Order</BackLink>
+      <BookingSteps current={attempt.status === 'SUCCEEDED' ? 'Tickets' : 'Payment'} />
       <h1>Mock payment gateway</h1>
-      <p className="show-meta">
-        {order.show.eventName} · {order.show.venueName} ·{' '}
-        {formatShowTime(order.show.startsAt, order.show.endsAt, order.show.venueTimeZone)}
-      </p>
 
       <section className="selection" aria-live="polite">
+        <ShowSummaryHead show={order.show} />
         {message && (
           <p role="alert" className="hold-message">
             {message}
@@ -180,7 +164,7 @@ function Gateway({
           </p>
         )}
         {attempt.status === 'SUCCEEDED' && (
-          <p role="status" className="hold-message">
+          <p role="status" className="notice success">
             This payment succeeded.{' '}
             <Link to={tickets}>
               See your Tickets
@@ -208,12 +192,16 @@ function Gateway({
 
         {attempt.status === 'OPEN' && order.status === 'PENDING' && (
           <>
-            <p className="hint">This is a demo gateway: no card details are needed. Choose the outcome of the payment.</p>
+            <p className="mock-gateway">
+              <Icon name="card" size={22} />
+              This is a demo gateway: no card details are needed. Choose the outcome of the payment.
+            </p>
             <div className="actions">
               <button type="button" className="primary" disabled={busy} onClick={() => void confirm('SUCCESS')}>
+                <Icon name="check" size={18} />
                 Payment succeeds
               </button>
-              <button type="button" disabled={busy} onClick={() => void confirm('FAILURE')}>
+              <button type="button" className="danger" disabled={busy} onClick={() => void confirm('FAILURE')}>
                 Payment fails
               </button>
             </div>
@@ -222,18 +210,22 @@ function Gateway({
         {canRetry && (
           <div className="actions">
             <button type="button" className="primary" disabled={busy} onClick={() => void retry()}>
+              <Icon name="refresh" size={18} />
               Try again
             </button>
-            <button type="button" disabled={busy} onClick={() => void cancel()}>
+            <button type="button" className="danger" disabled={busy} onClick={() => void cancel()}>
               Cancel Order
             </button>
           </div>
         )}
-        <button type="button" className="link" onClick={onReload}>
-          Refresh
-        </button>
+        <div className="refresh-link">
+          <button type="button" className="link" onClick={onReload}>
+            <Icon name="refresh" size={15} />
+            Refresh
+          </button>
+        </div>
       </section>
-    </>
+    </div>
   )
 }
 
@@ -270,7 +262,7 @@ function FailedPayment({ order }: { order: Order }) {
       )
     case 'PAID':
       return (
-        <p role="status" className="hold-message">
+        <p role="status" className="notice success">
           This payment failed, but the Order has since been paid.{' '}
           <Link to={tickets}>
             See your Tickets

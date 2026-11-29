@@ -28,11 +28,11 @@ Open a terminal in the repository root for the SQL queries:
 docker compose exec postgres psql -U ticket_booking -d ticket_booking
 ```
 
-Every scenario uses **Event 1 at Venue A**: the Concert **Hòa nhạc Mùa Thu** at **Sân khấu Tràng An** in Hà Nội. On the home page, choose **Choose seats →** on its Sân khấu Tràng An Show (the first of its two) to open the seat map; searching for `mùa thu` or choosing the city Hà Nội narrows the list to find it quickly. Rows A and B are Premium (250,000 ₫), rows C to E Standard (150,000 ₫).
+Every scenario uses **Event 1 at Venue A**: the Concert **Hòa nhạc Mùa Thu** at **Sân khấu Tràng An** in Hà Nội. On the home page, open the Event, then choose **Choose seats** on its Sân khấu Tràng An Show (the first of its two) to open the seat map; searching for `mùa thu` in the header or choosing the city Hà Nội narrows the list to find it quickly. Rows A and B are Premium (250,000 ₫), rows C to E Standard (150,000 ₫).
 
 ## Browse the catalogue
 
-Optional, a minute before the scenarios. The home page lists the five Published Events, each with its image (the stand-up comedy night **Đêm hài độc thoại** has none and shows a placeholder with its Genre), description and upcoming Shows; the Draft Event **Nhạc Jazz dưới trăng** is never listed. Type `KỊCH` and press Enter: only the Theatre Event is left, matched ignoring case. Choose the city TP.HCM: each Event shows only its Shows at Nhà hát Bến Nghé. Pick a date range: Shows are judged by their date at their Venue. **Clear filters** brings back the full list; the search stays in the URL, so the back button from a seat map returns to the same results.
+Optional, a minute before the scenarios. The home page features the Events on sale in a carousel under the Genres and lists the five Published Events, each with its image (the stand-up comedy night **Đêm hài độc thoại** has none and shows a placeholder with its Genre), description, first date and cities; the Draft Event **Nhạc Jazz dưới trăng** is never listed. Opening an Event lists its upcoming Shows. Type `KỊCH` in the header's search box and press Enter: only the Theatre Event is left, matched ignoring case. Choose the city TP.HCM, then open an Event: it lists only its Shows at Nhà hát Bến Nghé. Pick a date range: Shows are judged by their date at their Venue. **Clear filters** brings back the full list; the search stays in the URL, so the back button from a seat map returns to the same results.
 
 ## Queries
 
@@ -220,7 +220,7 @@ A failure settles only that attempt: the Order stays Pending until the same dead
 
 Cancelling releases the seats at once and rejects the payment still open for it (case K-03).
 
-1. **Window 1**: hold D1 and D2, check out, choose **Pay 300.000 ₫** and note the attempt number. Go back to the Order with **← Your Order** at the top of the gateway and choose **Cancel Order**. The Order is Cancelled.
+1. **Window 1**: hold D1 and D2, check out, choose **Pay 300.000 ₫** and note the attempt number. Go back to the Order with the **Your Order** link at the top of the gateway and choose **Cancel Order**. The Order is Cancelled.
 2. **Window 2**: reload the seat map. D1 and D2 are available at once, without waiting for the deadline.
 3. **The API tab**: send `{"outcome": "SUCCESS"}` for that attempt. The response is 409 `PAYMENT_REJECTED` with the Order `CANCELLED`.
 4. Run the queries:

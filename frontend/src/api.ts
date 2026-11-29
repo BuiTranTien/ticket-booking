@@ -111,6 +111,33 @@ export function fetchEvents(search: EventSearch, signal?: AbortSignal): Promise<
   return getJson(`/api/events?${query}`, signal)
 }
 
+/** The most Events `GET /api/events` returns in one page. */
+const MAX_EVENTS_PER_PAGE = 50
+
+/**
+ * One Published Event with its Shows that match `search` (which never has a page), as the
+ * catalogue lists it. There is no endpoint for a single Event, so this looks through the
+ * catalogue's pages for it; NotFoundError when it is not there.
+ */
+export async function fetchCatalogueEvent(
+  eventId: number,
+  search: EventSearch,
+  signal?: AbortSignal,
+): Promise<EventSummary> {
+  for (let page = 0; ; page++) {
+    const query = searchQuery({ ...search, page })
+    query.set('size', String(MAX_EVENTS_PER_PAGE))
+    const result = await getJson<EventPage>(`/api/events?${query}`, signal)
+    const found = result.items.find((event) => event.id === eventId)
+    if (found) {
+      return found
+    }
+    if (page + 1 >= result.totalPages) {
+      throw new NotFoundError('Not found')
+    }
+  }
+}
+
 /** The query parameters of `GET /api/events` for `search`, leaving out what it does not give. */
 export function searchQuery(search: EventSearch): URLSearchParams {
   const query = new URLSearchParams()
