@@ -77,12 +77,25 @@ class CatalogueQueries {
         return new EventPage(summaries(eventIds, filter, now), search.page(), search.size(), total, totalPages);
     }
 
+    /**
+     * The Published Event {@code eventId} with its Shows that have not ended and match {@code search},
+     * exactly as {@link #events} lists it. Empty for a Draft Event, as for one that does not exist,
+     * and for an Event none of whose Shows match.
+     */
+    Optional<EventSummary> event(long eventId, EventSearch search) {
+        Instant now = clock.instant();
+        return summaries(List.of(eventId), new ShowFilter(search, now), now).stream().findFirst();
+    }
+
     /** The cities of the Venues, for the catalogue's city filter. */
     List<String> cities() {
         return jdbc.sql("select distinct city from venue order by city").query(String.class).list();
     }
 
-    /** The Events {@code eventIds}, in that order, each with its Shows that {@code filter} covers. */
+    /**
+     * The Events {@code eventIds}, in that order, each with its Shows that {@code filter} covers;
+     * an Event with no such Show is left out.
+     */
     private List<EventSummary> summaries(List<Long> eventIds, ShowFilter filter, Instant now) {
         if (eventIds.isEmpty()) {
             return List.of();
@@ -107,7 +120,7 @@ class CatalogueQueries {
                     return null;
                 })
                 .list();
-        return eventIds.stream().map(id -> events.get(id).withShows(shows.get(id))).toList();
+        return eventIds.stream().filter(events::containsKey).map(id -> events.get(id).withShows(shows.get(id))).toList();
     }
 
     /** The Show with its seat map; empty for a Draft Event's Show, exactly as for one that does not exist (ADR 0007). */

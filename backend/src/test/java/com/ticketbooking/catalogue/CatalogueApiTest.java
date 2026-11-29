@@ -193,6 +193,7 @@ class CatalogueApiTest {
         JsonNode paths = api.get("/api/docs").body().get("paths");
 
         assertThat(paths.has("/api/events")).isTrue();
+        assertThat(paths.has("/api/events/{eventId}")).isTrue();
         assertThat(paths.has("/api/cities")).isTrue();
         assertThat(paths.has("/api/shows/{showId}")).isTrue();
     }

@@ -1,6 +1,7 @@
 package com.ticketbooking.catalogue;
 
 import com.ticketbooking.catalogue.CatalogueView.EventPage;
+import com.ticketbooking.catalogue.CatalogueView.EventSummary;
 import com.ticketbooking.catalogue.CatalogueView.ShowDetail;
 import com.ticketbooking.shared.web.BadRequest;
 import com.ticketbooking.shared.web.NotFound;
@@ -46,10 +47,26 @@ class CatalogueController {
             @Parameter(description = "Page number, from 0")
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "10") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
-        if (from != null && to != null && to.isBefore(from)) {
-            throw new BadRequest("The date range ends before it starts.");
-        }
+        requireDateRange(from, to);
         return queries.events(new EventSearch(q, genre, city, from, to, page, size));
+    }
+
+    @GetMapping("/events/{eventId}")
+    @Operation(summary = "A Published Event with its Shows that have not ended and match the search, as one item of "
+            + "/api/events; Not Found for a Draft or unknown Event, and for one with no such Show")
+    EventSummary event(
+            @PathVariable long eventId,
+            @Parameter(description = "Matches the Event's name or description, ignoring case")
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Genre genre,
+            @Parameter(description = "A Venue's city, as listed by /api/cities")
+            @RequestParam(required = false) String city,
+            @Parameter(description = "Earliest Show date, in the Venue's time zone")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @Parameter(description = "Latest Show date, in the Venue's time zone, included")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        requireDateRange(from, to);
+        return queries.event(eventId, EventSearch.criteria(q, genre, city, from, to)).orElseThrow(NotFound::new);
     }
 
     @GetMapping("/cities")
@@ -62,5 +79,11 @@ class CatalogueController {
     @Operation(summary = "A Show with its seat map: every ShowSeat's label, category, price and availability")
     ShowDetail show(@PathVariable long showId) {
         return queries.show(showId).orElseThrow(NotFound::new);
+    }
+
+    private static void requireDateRange(LocalDate from, LocalDate to) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new BadRequest("The date range ends before it starts.");
+        }
     }
 }
