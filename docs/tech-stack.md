@@ -20,7 +20,7 @@ Recorded on 2026-11-07 from the user-provided `Event_Ticket_Booking_SpringBoot_B
 
 Start with a modular monolith organized by feature. PostgreSQL is the source of truth for seat inventory. Implement seat holds using database transactions and pessimistic row locking first, with integration tests proving competing holds, expiry during checkout, and idempotent payment confirmation.
 
-The MVP uses seeded Venues, Events, and Shows, a customer-facing browser demo, mock payment, and in-app QR tickets. Organizer tools, admin dashboards, email delivery, and public deployment are outside the first-release scope.
+The MVP uses seeded Venues, Events, and Shows, a customer-facing browser demo, mock payment (VNPay sandbox since [ADR 0010](adr/0010-vnpay-sandbox-payment.md)), and in-app QR tickets. Organizer tools, admin dashboards, email delivery, and public deployment are outside the first-release scope.
 
 ## Post-MVP additions
 
@@ -31,6 +31,7 @@ Agreed on 2026-11-23 for phase 1 of the [roadmap](roadmap.md): registration, Rol
 | Email | Spring Boot mail (`spring-boot-starter-mail`) over SMTP, sent from an outbox after commit ([ADR 0008](adr/0008-order-confirmation-outbox.md)); Mailpit in Docker Compose locally and in the demo |
 | Event images | An image store behind one interface: a Docker volume served by nginx by default, Cloudinary (its Java SDK) when `CLOUDINARY_URL` is set ([ADR 0009](adr/0009-event-image-storage.md)) |
 | Frontend routing | React Router, replacing `frontend/src/navigation.ts` once Organizer and Admin screens need route guards and nested layouts |
+| Payment | VNPay PAY sandbox: signed payment URL, IPN, `querydr` reconciliation and the refund API, with Refunds sent from an outbox after commit; the mock gateway stays for tests and the demo, chosen by configuration ([ADR 0010](adr/0010-vnpay-sandbox-payment.md)). Agreed on 2026-12-03; no real money and no public deployment |
 
 Versions are chosen when each is first added and recorded under Resolved choices.
 
