@@ -75,17 +75,24 @@ The moment a Show starts. From then on no new Hold can be acquired for that Show
 **Pending Order**:
 A Customer's Order awaiting payment, with a fixed selection of ShowSeats and agreed prices. Its seat reservation inherits the expiry deadline of the original Hold.
 
+**Payment Gateway**:
+The outside service that collects a Customer's money for a Payment Attempt and reports its outcome. The demo can instead use a mock gateway, where the Customer chooses the outcome and no money is collected.
+
 **Payment Attempt**:
-One try to pay a Pending Order's full agreed total, settled by a mock gateway outcome of success or failure. A failed attempt leaves the Order pending; a Customer may try again until the Order's deadline.
+One try to pay a Pending Order's full agreed total, settled by the Payment Gateway's outcome of success or failure. A failed attempt leaves the Order pending; a Customer may try again until the Order's deadline.
+
+**Refund**:
+The return of the whole amount a Payment Gateway collected for a Payment Attempt that could not pay its Order, because the Order had expired, been cancelled or already been paid. It happens without the Customer asking.
+_Avoid_: using it for giving back the money of a Paid Order, which never happens
 
 **Paid Order**:
-An Order whose payment succeeded before its deadline. Its ShowSeats are sold permanently, and it is final: it cannot be cancelled or refunded in the demo.
+An Order whose payment succeeded before its deadline. Its ShowSeats are sold permanently, and it is final: it cannot be cancelled or Refunded.
 
 **Expired Order**:
-A Pending Order that reached its deadline without successful payment. A payment outcome arriving afterward is rejected and never revives the Order, even if its seats are still unclaimed.
+A Pending Order that reached its deadline without successful payment. A payment outcome arriving afterward is rejected and never revives the Order, even if its seats are still unclaimed; money collected for it is Refunded.
 
 **Cancelled Order**:
-A Pending Order the Customer cancelled before payment, releasing its ShowSeats immediately. A payment outcome arriving afterward is rejected.
+A Pending Order the Customer cancelled before payment, releasing its ShowSeats immediately. A payment outcome arriving afterward is rejected, and money collected for it is Refunded.
 
 **Sold**:
 The final state of a ShowSeat bought through a Paid Order. A Sold ShowSeat never becomes available again.
