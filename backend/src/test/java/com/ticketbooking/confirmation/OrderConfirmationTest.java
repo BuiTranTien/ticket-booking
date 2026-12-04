@@ -6,6 +6,7 @@ import static com.ticketbooking.support.TestCustomers.CUSTOMER_1;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient.ApiResponse;
+import com.ticketbooking.support.Bookings;
 import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
@@ -13,7 +14,6 @@ import com.ticketbooking.support.Mailbox;
 import com.ticketbooking.support.Mailbox.Message;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.TestCustomers;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -124,7 +124,7 @@ class OrderConfirmationTest {
         BrowserSession customer = customers.signIn(CUSTOMER_1);
         long order = order(customer, "A1");
         long attempt = startPayment(customer, order);
-        clock.advance(Duration.ofMinutes(5));
+        clock.advance(Bookings.HOLD_DURATION);
 
         ApiResponse late = confirm(customer, attempt, "SUCCESS");
         sender.sendDue();

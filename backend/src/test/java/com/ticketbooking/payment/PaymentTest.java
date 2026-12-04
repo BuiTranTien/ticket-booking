@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient;
 import com.ticketbooking.support.ApiClient.ApiResponse;
+import com.ticketbooking.support.Bookings;
 import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
@@ -38,8 +39,8 @@ import tools.jackson.databind.node.ObjectNode;
 @IntegrationTest
 class PaymentTest {
 
-    /** Every Hold acquired at the default instant of the test Clock ends five minutes later. */
-    private static final String DEADLINE = "2030-01-01T09:05:00Z";
+    /** The deadline of every Hold acquired at the default instant of the test Clock. */
+    private static final String DEADLINE = Bookings.DEFAULT_DEADLINE.toString();
 
     @Autowired
     ApiClient api;
@@ -318,6 +319,7 @@ class PaymentTest {
         long order = order(customer, "A1", "A2");
         long attempt = startPayment(customer, order).body().get("id").asLong();
         clock.set(Instant.parse(DEADLINE).plus(Duration.ofMinutes(2)));
+        assertThat(customer.refresh().status()).as("past the 15-minute access token").isEqualTo(200);
 
         ApiResponse late = confirm(customer, attempt, "SUCCESS");
 
@@ -328,7 +330,7 @@ class PaymentTest {
         assertThat(late.body().get("order").get("id").asLong()).isEqualTo(order);
         assertThat(late.body().get("order").get("status").asString()).isEqualTo("EXPIRED");
         assertThat(late.body().get("order").get("deadline").asString()).isEqualTo(DEADLINE);
-        assertThat(late.body().get("order").get("serverTime").asString()).isEqualTo("2030-01-01T09:07:00Z");
+        assertThat(late.body().get("order").get("serverTime").asString()).isEqualTo(Instant.parse(DEADLINE).plus(Duration.ofMinutes(2)).toString());
         assertThat(late.body().get("attempt").get("status").asString()).isEqualTo("REJECTED");
         assertThat(late.body().get("attempt").get("tickets").isEmpty()).isTrue();
         assertThat(storedAttempts(order)).containsExactly("REJECTED 500000");
@@ -367,7 +369,8 @@ class PaymentTest {
         JsonNode intact = next.get("/api/holds/" + taken.get("id").asLong()).body();
         assertThat(intact.get("status").asString()).isEqualTo("ACTIVE");
         assertThat(intact.get("revision").asInt()).isEqualTo(taken.get("revision").asInt());
-        assertThat(intact.get("deadline").asString()).isEqualTo("2030-01-01T09:10:00Z");
+        assertThat(intact.get("deadline").asString()).as("a full Hold from the old deadline")
+                .isEqualTo(Bookings.DEFAULT_DEADLINE.plus(Bookings.HOLD_DURATION).toString());
         assertThat(intact.get("seats").valueStream().map(seat -> seat.get("label").asString()))
                 .containsExactly("A1", "A2");
         assertThat(soldSeats()).isEmpty();

@@ -1,4 +1,4 @@
-# The browser demo (docs/demo.md): Holds last one minute instead of five so expiry can be watched.
+# The browser demo (docs/demo.md): Holds last one minute instead of fifteen so expiry can be watched.
 #   docker compose -f compose.yaml -f compose.demo.yaml up --build
 # Reset the demo data with `docker compose down -v` and start again.
 services:

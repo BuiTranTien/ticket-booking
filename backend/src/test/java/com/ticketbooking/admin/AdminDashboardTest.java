@@ -15,7 +15,6 @@ import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.TestCustomers;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -68,7 +67,7 @@ class AdminDashboardTest {
         long cancelled = Bookings.checkout(first, Bookings.hold(first, List.of(seatsA.get(2))));
         first.post("/api/orders/" + cancelled + "/cancel", null);                         // Cancelled
         Bookings.checkout(second, Bookings.hold(second, List.of(seatsA.get(3))));          // Expired at its deadline
-        clock.advance(Duration.ofMinutes(5));
+        clock.advance(Bookings.HOLD_DURATION);
         Bookings.checkout(first, Bookings.hold(first, List.of(seatsB.get(1))));            // Pending
         Bookings.hold(second, List.of(seatsB.get(2)));                                     // only held
         api.register("new-customer@example.com", "new-customer-password", "New Customer");

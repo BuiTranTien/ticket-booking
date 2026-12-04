@@ -111,7 +111,7 @@ Every case above has an automated test in `backend/src/test/java/com/ticketbooki
 | Z-02 | `admin.OrganizerCreationTest` |
 | Z-03, Z-04 | `admin.AccountLockingTest` |
 | Z-05 | `admin.AdminAuditTest` |
-| The `demo` profile | `hold.DemoProfileTest` (one minute); the default five minutes in `hold.HoldLifecycleTest` |
+| The `demo` profile | `hold.DemoProfileTest` (one minute); the default fifteen minutes in `hold.HoldLifecycleTest` |
 
 Every concurrent case (C-01 to C-05, E-05, R-02, R-07 and K-02's races) runs through `Race`: 20 repetitions on freshly seeded data, 10 threads released by a start barrier, the SQL invariants after every repetition. The sequential headline cases (E-01 to E-04, E-06, E-07, R-01, R-03 to R-06) assert the invariants at their end.
 
@@ -130,7 +130,7 @@ How the checks read the data: a Hold is an active reservation while it is not ca
 
 ## Browser demo
 
-A manual script, with no end-to-end framework in the MVP. The step-by-step script, its SQL queries and the reset are in [demo.md](demo.md); this section is its outline. The browser app offers no outcome once an Order has expired and none after a payment has succeeded, so the script sends a late or repeated confirmation from Swagger UI in a tab of Customer 1's window. Use two browser windows signed in as the two seeded Customers (Customer 1 and Customer 2). Start with the `demo` profile, which shortens the Hold duration to one minute so expiry can be watched live. The default stays 5 minutes and automated tests prove the real value through the Clock. All scenarios use Event 1 at Venue A (seeded as Hòa nhạc Mùa Thu at Sân khấu Tràng An). To reset the demo, run `docker compose down -v` and start again, which re-seeds all 460 ShowSeats and the demo accounts. Each step ends with SQL queries the person running the demo can use to confirm the database state.
+A manual script, with no end-to-end framework in the MVP. The step-by-step script, its SQL queries and the reset are in [demo.md](demo.md); this section is its outline. The browser app offers no outcome once an Order has expired and none after a payment has succeeded, so the script sends a late or repeated confirmation from Swagger UI in a tab of Customer 1's window. Use two browser windows signed in as the two seeded Customers (Customer 1 and Customer 2). Start with the `demo` profile, which shortens the Hold duration to one minute so expiry can be watched live. The default stays fifteen minutes and automated tests prove the real value through the Clock. All scenarios use Event 1 at Venue A (seeded as Hòa nhạc Mùa Thu at Sân khấu Tràng An). To reset the demo, run `docker compose down -v` and start again, which re-seeds all 460 ShowSeats and the demo accounts. Each step ends with SQL queries the person running the demo can use to confirm the database state.
 
 1. **Competing Holds.** Customer 1 holds A1–A3. Customer 2 then holds A3–A5 and is rejected as a whole, told A3 is unavailable. A4 and A5 stay available.
 2. **Expiry during checkout.** Customer 1 holds A1–A2, checks out and creates a Payment Attempt, then waits past the deadline. Customer 2 holds A1–A2 successfully. Customer 1 then chooses success and is rejected with the Order Expired, no Ticket, A1–A2 not Sold and Customer 2's Hold intact.

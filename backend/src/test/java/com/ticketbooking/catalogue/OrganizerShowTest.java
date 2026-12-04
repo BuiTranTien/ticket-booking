@@ -14,7 +14,6 @@ import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.Responses;
 import com.ticketbooking.support.TestCustomers;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -184,7 +183,7 @@ class OrganizerShowTest {
         assertFixed(show, "after its Hold was cancelled");
 
         JsonNode second = Bookings.hold(customer, seats(show, 1));
-        clock.advance(Duration.ofMinutes(5));
+        clock.advance(Bookings.HOLD_DURATION);
         assertThat(customer.get("/api/holds/" + second.get("id").asLong()).body().get("status").asString())
                 .isEqualTo("EXPIRED");
 

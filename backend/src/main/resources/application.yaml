@@ -43,8 +43,9 @@ springdoc:
 ticket-booking:
   hold:
     # How long a Hold lasts from acquisition (ADR 0003), as an ISO-8601 duration. The agreed rule
-    # is five minutes; the `demo` profile (application-demo.yaml) shortens it to watch expiry live.
-    duration: PT5M
+    # is fifteen minutes, to leave time to pay on VNPay's page (ADR 0010); the `demo` profile
+    # (application-demo.yaml) shortens it to watch expiry live.
+    duration: PT15M
   images:
     # The local image store's directory (ADR 0009), unless CLOUDINARY_URL is set. In Docker Compose
     # a volume shared with nginx, which serves it under /images/.

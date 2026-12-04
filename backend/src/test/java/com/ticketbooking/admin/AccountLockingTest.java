@@ -128,7 +128,7 @@ class AccountLockingTest {
         lock(CUSTOMER_1);
         BrowserSession other = accounts.signIn(CUSTOMER_2);
 
-        clock.advance(Duration.ofMinutes(5).minusSeconds(1));
+        clock.advance(Bookings.HOLD_DURATION.minusSeconds(1));
         assertThat(Bookings.acquire(other, seat).status()).as("still held just before the deadline").isEqualTo(409);
 
         clock.advance(Duration.ofSeconds(1));

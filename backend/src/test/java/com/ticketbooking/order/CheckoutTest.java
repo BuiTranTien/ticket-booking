@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient;
 import com.ticketbooking.support.ApiClient.ApiResponse;
+import com.ticketbooking.support.Bookings;
 import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
@@ -35,8 +36,8 @@ import tools.jackson.databind.JsonNode;
 @IntegrationTest
 class CheckoutTest {
 
-    /** Every Hold acquired at the default instant of the test Clock ends five minutes later. */
-    private static final String DEADLINE = "2030-01-01T09:05:00Z";
+    /** The deadline of every Hold acquired at the default instant of the test Clock. */
+    private static final String DEADLINE = Bookings.DEFAULT_DEADLINE.toString();
 
     @Autowired
     ApiClient api;
@@ -396,7 +397,7 @@ class CheckoutTest {
         return response.body();
     }
 
-    /** The Order's stored status, total and deadline, e.g. "PENDING 650000 2030-01-01T09:05:00Z". */
+    /** The Order's stored status, total and deadline, e.g. "PENDING 650000 2030-01-01T09:15:00Z". */
     private String storedOrder(long order) {
         return jdbc.sql("select status, total, deadline from customer_order where id = ?").param(order)
                 .query((rs, row) -> rs.getString("status") + " " + rs.getLong("total") + " "

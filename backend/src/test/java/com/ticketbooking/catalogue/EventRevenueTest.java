@@ -13,7 +13,6 @@ import com.ticketbooking.support.Bookings;
 import com.ticketbooking.support.IntegrationTest;
 import com.ticketbooking.support.MutableClock;
 import com.ticketbooking.support.TestCustomers;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -53,7 +52,7 @@ class EventRevenueTest {
         long cancelled = Bookings.checkout(first, Bookings.hold(first, List.of(seatsA.get(2))));
         first.post("/api/orders/" + cancelled + "/cancel", null);                 // Cancelled
         Bookings.checkout(second, Bookings.hold(second, List.of(seatsA.get(3))));  // Pending, then Expired
-        clock.advance(Duration.ofMinutes(5));
+        clock.advance(Bookings.HOLD_DURATION);
         BrowserSession later = accounts.signIn(CUSTOMER_1);
         Bookings.checkout(later, Bookings.hold(later, List.of(seatsB.get(1))));    // Pending
         Bookings.hold(accounts.signIn(CUSTOMER_2), List.of(seatsB.get(2)));        // only held
