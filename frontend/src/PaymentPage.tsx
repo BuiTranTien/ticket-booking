@@ -18,7 +18,8 @@ import { BackLink, BookingSteps, ErrorState, Icon, Loading, SignInPrompt } from 
 import { errorMessage, useRemote } from './useRemote'
 
 /**
- * The mock gateway: the Customer pays an Order's full locked total by choosing success or failure.
+ * Paying an Order's full locked total through the attempt's gateway. On the mock gateway, the only
+ * one so far, the Customer chooses success or failure; no other gateway takes its outcome from here.
  * The attempt is shown as the server reports it, so a reload or a lost answer shows its real state.
  * Success leads straight to the Tickets just issued. After a failure the Order is still pending
  * until its original deadline, so the Customer may try again with a new attempt or cancel it.
@@ -144,12 +145,14 @@ function Gateway({
   /** The countdown reached zero: ask the server, whose clock decides. */
   const countdownEnded = useCallback(() => onReload(), [onReload])
   const canRetry = attempt.status === 'FAILED' && order.status === 'PENDING'
+  // Only the mock gateway takes the outcome from the browser.
+  const mock = attempt.gateway === 'MOCK'
 
   return (
     <div className="checkout">
       <BackLink to={orderPath(order.id)}>Your Order</BackLink>
       <BookingSteps current={attempt.status === 'SUCCEEDED' ? 'Tickets' : 'Payment'} />
-      <h1>Mock payment gateway</h1>
+      <h1>{mock ? 'Mock payment gateway' : 'Payment'}</h1>
 
       <section className="selection" aria-live="polite">
         <ShowSummaryHead show={order.show} />
@@ -190,7 +193,7 @@ function Gateway({
         <SeatList seats={order.seats} />
         <Total count={order.seats.length} amount={attempt.amount} />
 
-        {attempt.status === 'OPEN' && order.status === 'PENDING' && (
+        {mock && attempt.status === 'OPEN' && order.status === 'PENDING' && (
           <>
             <p className="mock-gateway">
               <Icon name="card" size={22} />
