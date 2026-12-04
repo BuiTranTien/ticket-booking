@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient;
 import com.ticketbooking.support.ApiClient.ApiResponse;
+import com.ticketbooking.support.Bookings;
 import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
@@ -36,8 +37,8 @@ import tools.jackson.databind.JsonNode;
 @IntegrationTest
 class OrderHistoryTest {
 
-    /** The Hold duration: an Order's deadline is five minutes after its Hold was acquired. */
-    private static final Duration HOLD = Duration.ofMinutes(5);
+    /** The Hold duration: an Order's deadline is this long after its Hold was acquired. */
+    private static final Duration HOLD = Bookings.HOLD_DURATION;
 
     @Autowired
     TestCustomers customers;
@@ -79,6 +80,9 @@ class OrderHistoryTest {
         Instant expiredCreatedAt = clock.instant();
         long expired = checkout(owner, firstShow, "A5");
         clock.advance(HOLD);
+        // Past the 15-minute access tokens: refresh, as the browser app does.
+        assertThat(owner.refresh().status()).isEqualTo(200);
+        assertThat(other.refresh().status()).isEqualTo(200);
         long pending = checkout(owner, secondShow, "A1", "A2", "A3");
         long othersOrder = checkout(other, firstShow, "E8");
 
@@ -160,6 +164,8 @@ class OrderHistoryTest {
         clock.advance(Duration.ofMinutes(1));
         long firstExpired = checkout(owner, show, "A3");
         clock.advance(HOLD);
+        // Past the 15-minute access tokens: refresh, as the browser app does.
+        assertThat(owner.refresh().status()).isEqualTo(200);
         long secondExpired = checkout(owner, show, "A4");
         Instant secondDeadline = clock.instant().plus(HOLD);
         checkout(customers.signIn(CUSTOMER_2), show, "B1");

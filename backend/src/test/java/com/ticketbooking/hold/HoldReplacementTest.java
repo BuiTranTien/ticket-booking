@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient;
 import com.ticketbooking.support.ApiClient.ApiResponse;
+import com.ticketbooking.support.Bookings;
 import com.ticketbooking.support.BrowserSession;
 import com.ticketbooking.support.FreshDatabase;
 import com.ticketbooking.support.IntegrationTest;
@@ -35,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 @IntegrationTest
 class HoldReplacementTest {
 
-    private static final String DEADLINE = "2030-01-01T09:05:00Z";
+    private static final String DEADLINE = Bookings.DEFAULT_DEADLINE.toString();
 
     @Autowired
     ApiClient api;
@@ -314,7 +315,7 @@ class HoldReplacementTest {
                 Map.of("revision", revision, "showSeatIds", showSeatIds));
     }
 
-    /** The Hold's stored status and deadline, e.g. "ACTIVE 2030-01-01T09:05:00Z". */
+    /** The Hold's stored status and deadline, e.g. "ACTIVE 2030-01-01T09:15:00Z". */
     private String storedHold(JsonNode hold) {
         return jdbc.sql("select status, deadline from hold where id = ?").param(hold.get("id").asLong())
                 .query((rs, row) -> rs.getString("status") + " " + rs.getTimestamp("deadline").toInstant())

@@ -41,7 +41,7 @@ class HoldController {
     }
 
     @PostMapping
-    @Operation(summary = "Acquire a Hold on one to six ShowSeats of one Show for the Hold duration (five minutes by default), all or nothing")
+    @Operation(summary = "Acquire a Hold on one to six ShowSeats of one Show for the Hold duration (fifteen minutes by default), all or nothing")
     ResponseEntity<?> acquire(@Valid @RequestBody AcquireRequest request,
                               @AuthenticationPrincipal SignedInAccount customer) {
         Acquisition acquisition = holds.acquire(customer.id(), request.requestId(), request.showSeatIds());

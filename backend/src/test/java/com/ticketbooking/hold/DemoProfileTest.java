@@ -24,7 +24,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * The {@code demo} profile shortens the Hold duration to one minute so expiry can be watched live
- * in the browser demo (docs/demo.md). The agreed five minutes stays the default, proven in
+ * in the browser demo (docs/demo.md). The agreed fifteen minutes stays the default, proven in
  * {@link HoldLifecycleTest}.
  */
 @IntegrationTest

@@ -3,6 +3,8 @@ package com.ticketbooking.support;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ticketbooking.support.ApiClient.ApiResponse;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,6 +12,15 @@ import tools.jackson.databind.JsonNode;
 
 /** A Customer's way through booking over HTTP, for tests whose subject is something else: hold, check out, pay. */
 public final class Bookings {
+
+    /**
+     * The default Hold duration (ADR 0010), which checkout keeps for the Pending Order (ADR 0004).
+     * {@code HoldLifecycleTest} proves the configured value; other tests move the Clock by this.
+     */
+    public static final Duration HOLD_DURATION = Duration.ofMinutes(15);
+
+    /** The deadline of every Hold acquired at the test Clock's default instant. */
+    public static final Instant DEFAULT_DEADLINE = MutableClock.DEFAULT_INSTANT.plus(HOLD_DURATION);
 
     private Bookings() {
     }

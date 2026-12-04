@@ -59,7 +59,7 @@ class HoldLifecycleTest {
     }
 
     @Test
-    void a_customer_acquires_a_hold_on_show_seats_for_five_minutes() {
+    void a_customer_acquires_a_hold_on_show_seats_for_fifteen_minutes() {
         BrowserSession customer = customers.signIn(CUSTOMER_1);
 
         ApiResponse response = acquire(customer, UUID.randomUUID(), "A1", "A2", "C3");
@@ -67,7 +67,7 @@ class HoldLifecycleTest {
         assertThat(response.status()).isEqualTo(201);
         JsonNode hold = response.body();
         assertThat(hold.get("status").asString()).isEqualTo("ACTIVE");
-        assertThat(Instant.parse(hold.get("deadline").asString())).isEqualTo(Instant.parse("2030-01-01T09:05:00Z"));
+        assertThat(Instant.parse(hold.get("deadline").asString())).isEqualTo(Instant.parse("2030-01-01T09:15:00Z"));
         assertThat(hold.get("show").get("id").asLong()).isEqualTo(show);
         assertThat(labels(hold)).containsExactly("A1", "A2", "C3");
         assertThat(hold.get("seats").get(0).get("category").asString()).isEqualTo("PREMIUM");
@@ -76,7 +76,7 @@ class HoldLifecycleTest {
 
         long id = hold.get("id").asLong();
         assertThat(response.headers().firstValue("Location")).hasValue("/api/holds/" + id);
-        assertThat(storedHold(id)).isEqualTo("ACTIVE 2030-01-01T09:05:00Z");
+        assertThat(storedHold(id)).isEqualTo("ACTIVE 2030-01-01T09:15:00Z");
         assertThat(heldLabels(id)).containsExactly("A1", "A2", "C3");
     }
 
@@ -134,7 +134,7 @@ class HoldLifecycleTest {
                 "All seats of a Hold must be for the same Show.");
 
         assertThat(holdCount(customerId(CUSTOMER_1))).isEqualTo(1);
-        assertThat(storedHold(existing)).isEqualTo("ACTIVE 2030-01-01T09:05:00Z");
+        assertThat(storedHold(existing)).isEqualTo("ACTIVE 2030-01-01T09:15:00Z");
         assertThat(heldLabels(existing)).containsExactly("E1");
     }
 
@@ -155,7 +155,7 @@ class HoldLifecycleTest {
                     .isEqualTo("You already have a Hold. Cancel it before holding other seats.");
             JsonNode hold = conflict.body().get("hold");
             assertThat(hold.get("id").asLong()).isEqualTo(existing.get("id").asLong());
-            assertThat(hold.get("deadline").asString()).isEqualTo("2030-01-01T09:05:00Z");
+            assertThat(hold.get("deadline").asString()).isEqualTo("2030-01-01T09:15:00Z");
             assertThat(labels(hold)).containsExactly("A1", "A2");
         }
         assertThat(holdCount(customerId(CUSTOMER_1))).isEqualTo(1);
@@ -174,17 +174,17 @@ class HoldLifecycleTest {
         assertThat(retry.status()).isEqualTo(200);
         assertThat(retry.body().get("id").asLong()).isEqualTo(id);
         assertThat(retry.body().get("status").asString()).isEqualTo("ACTIVE");
-        assertThat(retry.body().get("deadline").asString()).isEqualTo("2030-01-01T09:05:00Z");
+        assertThat(retry.body().get("deadline").asString()).isEqualTo("2030-01-01T09:15:00Z");
 
-        clock.set(Instant.parse("2030-01-01T09:05:00Z"));
+        clock.set(Instant.parse("2030-01-01T09:15:00Z"));
         ApiResponse afterExpiry = acquire(customer, request, "A2", "A1");
 
         assertThat(afterExpiry.status()).isEqualTo(200);
         assertThat(afterExpiry.body().get("id").asLong()).isEqualTo(id);
         assertThat(afterExpiry.body().get("status").asString()).isEqualTo("EXPIRED");
-        assertThat(afterExpiry.body().get("deadline").asString()).isEqualTo("2030-01-01T09:05:00Z");
+        assertThat(afterExpiry.body().get("deadline").asString()).isEqualTo("2030-01-01T09:15:00Z");
         assertThat(holdCount(customerId(CUSTOMER_1))).isEqualTo(1);
-        assertThat(storedHold(id)).isEqualTo("ACTIVE 2030-01-01T09:05:00Z");
+        assertThat(storedHold(id)).isEqualTo("ACTIVE 2030-01-01T09:15:00Z");
         assertThat(available("A1", "A2")).as("an expired Hold is never re-acquired implicitly").containsExactly(true, true);
 
         ApiResponse reused = acquire(customer, request, "A3");
@@ -208,11 +208,11 @@ class HoldLifecycleTest {
             assertThat(resumed.status()).isEqualTo(200);
             assertThat(resumed.body().get("id").asLong()).isEqualTo(id);
             assertThat(resumed.body().get("status").asString()).isEqualTo("ACTIVE");
-            assertThat(resumed.body().get("deadline").asString()).isEqualTo("2030-01-01T09:05:00Z");
+            assertThat(resumed.body().get("deadline").asString()).isEqualTo("2030-01-01T09:15:00Z");
             assertThat(resumed.body().get("serverTime").asString()).isEqualTo("2030-01-01T09:03:00Z");
             assertThat(labels(resumed.body())).containsExactly("A1");
         }
-        assertThat(storedHold(id)).isEqualTo("ACTIVE 2030-01-01T09:05:00Z");
+        assertThat(storedHold(id)).isEqualTo("ACTIVE 2030-01-01T09:15:00Z");
     }
 
     @Test
@@ -241,7 +241,7 @@ class HoldLifecycleTest {
         assertThat(own.body().get("id").asLong()).isEqualTo(hold);
         assertThat(jdbc.sql("select customer_id from hold where id = ?").param(hold).query(Long.class).single())
                 .as("the Hold the other Customer could not see is the owner's").isEqualTo(customerId(CUSTOMER_1));
-        assertThat(storedHold(hold)).isEqualTo("ACTIVE 2030-01-01T09:05:00Z");
+        assertThat(storedHold(hold)).isEqualTo("ACTIVE 2030-01-01T09:15:00Z");
     }
 
     @Test
@@ -259,8 +259,8 @@ class HoldLifecycleTest {
 
         assertThat(cancelled.status()).isEqualTo(200);
         assertThat(cancelled.body().get("status").asString()).isEqualTo("CANCELLED");
-        assertThat(cancelled.body().get("deadline").asString()).isEqualTo("2030-01-01T09:05:00Z");
-        assertThat(storedHold(hold)).isEqualTo("CANCELLED 2030-01-01T09:05:00Z");
+        assertThat(cancelled.body().get("deadline").asString()).isEqualTo("2030-01-01T09:15:00Z");
+        assertThat(storedHold(hold)).isEqualTo("CANCELLED 2030-01-01T09:15:00Z");
         assertThat(available("A1", "A2")).containsExactly(true, true);
         assertThat(owner.get("/api/holds/current").status()).isEqualTo(204);
 
@@ -279,13 +279,13 @@ class HoldLifecycleTest {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
         JsonNode acquired = acquire(owner, UUID.randomUUID(), "A1").body();
         long hold = acquired.get("id").asLong();
-        clock.set(Instant.parse("2030-01-01T09:05:00Z"));
+        clock.set(Instant.parse("2030-01-01T09:15:00Z"));
 
         ApiResponse cancelled = cancel(owner, hold, acquired.get("revision").asInt());
 
         assertThat(cancelled.status()).isEqualTo(200);
         assertThat(cancelled.body().get("status").asString()).isEqualTo("EXPIRED");
-        assertThat(storedHold(hold)).isEqualTo("ACTIVE 2030-01-01T09:05:00Z");
+        assertThat(storedHold(hold)).isEqualTo("ACTIVE 2030-01-01T09:15:00Z");
     }
 
     @Test
@@ -293,7 +293,7 @@ class HoldLifecycleTest {
         BrowserSession owner = customers.signIn(CUSTOMER_1);
         BrowserSession other = customers.signIn(CUSTOMER_2);
         long hold = acquire(owner, UUID.randomUUID(), "A1", "A2").body().get("id").asLong();
-        Instant deadline = Instant.parse("2030-01-01T09:05:00Z");
+        Instant deadline = Instant.parse("2030-01-01T09:15:00Z");
 
         clock.set(deadline.minusMillis(1));
         assertThat(owner.get("/api/holds/current").body().get("id").asLong()).isEqualTo(hold);
@@ -308,11 +308,11 @@ class HoldLifecycleTest {
         assertThat(available("A1", "A2")).containsExactly(true, true);
         ApiResponse taken = acquire(other, UUID.randomUUID(), "A2");
         assertThat(taken.status()).as("no cleanup needed").isEqualTo(201);
-        assertThat(taken.body().get("deadline").asString()).isEqualTo("2030-01-01T09:10:00Z");
+        assertThat(taken.body().get("deadline").asString()).isEqualTo("2030-01-01T09:30:00Z");
 
         ApiResponse ownersNewHold = acquire(owner, UUID.randomUUID(), "A1");
         assertThat(ownersNewHold.status()).as("an expired Hold no longer counts as the owner's Hold").isEqualTo(201);
-        assertThat(storedHold(hold)).as("nothing touched the expired Hold").isEqualTo("ACTIVE 2030-01-01T09:05:00Z");
+        assertThat(storedHold(hold)).as("nothing touched the expired Hold").isEqualTo("ACTIVE 2030-01-01T09:15:00Z");
     }
 
     @Test
@@ -348,7 +348,7 @@ class HoldLifecycleTest {
 
     // --- helpers -------------------------------------------------------------------------------
 
-    /** The Hold's stored status and deadline, e.g. "ACTIVE 2030-01-01T09:05:00Z". */
+    /** The Hold's stored status and deadline, e.g. "ACTIVE 2030-01-01T09:15:00Z". */
     private String storedHold(long hold) {
         return jdbc.sql("select status, deadline from hold where id = ?").param(hold)
                 .query((rs, row) -> rs.getString("status") + " " + rs.getTimestamp("deadline").toInstant())

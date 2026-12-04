@@ -16,7 +16,7 @@ docker compose up --build
 
 ### Browser demo
 
-[The browser demo script](docs/demo.md) shows the headline races in two windows, with SQL queries to confirm each step. It runs with the `demo` profile, which makes a Hold last one minute instead of five so expiry can be watched live:
+[The browser demo script](docs/demo.md) shows the headline races in two windows, with SQL queries to confirm each step. It runs with the `demo` profile, which makes a Hold last one minute instead of fifteen so expiry can be watched live:
 
 ```bash
 docker compose -f compose.yaml -f compose.demo.yaml up --build
@@ -44,7 +44,7 @@ Every Account has one Role ([ADR 0006](docs/adr/0006-accounts-with-one-role.md))
 
 A Session lasts seven days from signing in and survives reloads; logging out ends it at once in that browser only. Changing the password from the account page (the email in the header) ends every other Session of that account at once, while the browser it was changed from stays signed in.
 
-A signed-in Customer can hold up to six seats of one Show for five minutes (one minute with the `demo` profile), set by `ticket-booking.hold.duration` (an ISO-8601 duration such as `PT5M`). Reloading, another tab or another device shows the same Hold and countdown, and cancelling it releases the seats at once.
+A signed-in Customer can hold up to six seats of one Show for fifteen minutes (one minute with the `demo` profile), set by `ticket-booking.hold.duration` (an ISO-8601 duration such as `PT15M`). Reloading, another tab or another device shows the same Hold and countdown, and cancelling it releases the seats at once.
 
 The Customer can change a Hold's seats, remove one of them, or move the Hold to another Show; the new seats are held and the old ones released together, and the deadline never changes. A change made from a tab that still shows an older version of the Hold is rejected, and that tab then shows the Hold as it is now.
 

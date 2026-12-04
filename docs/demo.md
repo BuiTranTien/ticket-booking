@@ -6,14 +6,14 @@ The automated tests prove the same rules at exact timing boundaries; this script
 
 ## Start the demo
 
-Requires Docker. From the repository root, start from fresh data, then start with the `demo` profile, which makes a Hold last **one minute** instead of five so expiry can be watched live:
+Requires Docker. From the repository root, start from fresh data, then start with the `demo` profile, which makes a Hold last **one minute** instead of fifteen so expiry can be watched live:
 
 ```bash
 docker compose down -v
 docker compose -f compose.yaml -f compose.demo.yaml up --build
 ```
 
-The default `docker compose up --build` keeps the agreed five minutes.
+The default `docker compose up --build` keeps the agreed fifteen minutes.
 
 Open four things:
 
