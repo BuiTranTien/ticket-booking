@@ -2,14 +2,10 @@ package com.ticketbooking.payment;
 
 import com.ticketbooking.identity.SignedInAccount;
 import com.ticketbooking.order.OrderView;
-import com.ticketbooking.payment.Payments.Confirmation;
-import com.ticketbooking.payment.Payments.Outcome;
 import com.ticketbooking.payment.Payments.Start;
 import com.ticketbooking.shared.web.NotFound;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,12 +13,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The signed-in Customer's Payment Attempts and the mock gateway (ADR 0005). An attempt or Order
- * is looked up by its id and the session's Customer together, so another Customer's is Not Found.
+ * The signed-in Customer's Payment Attempts (ADR 0005), whichever gateway they are paid through;
+ * the mock gateway's own endpoint is {@link MockGatewayController}. An attempt or Order is looked up
+ * by its id and the session's Customer together, so another Customer's is Not Found.
  */
 @RestController
 @SecurityRequirement(name = "bearer")
@@ -53,34 +49,6 @@ class PaymentController {
         return payments.find(customer.id(), attemptId).orElseThrow(NotFound::new);
     }
 
-    @PostMapping("/api/payment-attempts/{attemptId}/confirm")
-    @Operation(summary = "The mock gateway: confirm an attempt with success or failure; success pays the Order and issues one Ticket per ShowSeat")
-    ResponseEntity<?> confirm(@PathVariable long attemptId, @Valid @RequestBody ConfirmRequest request,
-                              @AuthenticationPrincipal SignedInAccount customer) {
-        return switch (payments.confirm(customer.id(), attemptId, request.outcome())) {
-            case Confirmation.Settled(PaymentAttemptView attempt) -> ResponseEntity.ok(attempt);
-            case Confirmation.Rejected(OrderView order, PaymentAttemptView attempt) ->
-                    conflict(endedMessage(order), "PAYMENT_REJECTED", order, attempt);
-            case Confirmation.Conflict(OrderView order, PaymentAttemptView attempt) ->
-                    conflict(recordedMessage(attempt), "OUTCOME_CONFLICT", order, attempt);
-            case Confirmation.NotFound() -> throw new NotFound();
-        };
-    }
-
-    /**
-     * The outcome did not pay the Order, which is returned with the attempt, both in their current
-     * state, for the browser to show: {@code PAYMENT_REJECTED} when the Order had expired or been
-     * cancelled when the outcome was processed, {@code OUTCOME_CONFLICT} when the attempt had
-     * already been settled with the other outcome.
-     */
-    record PaymentConflictError(int status, String error, String message, String reason, OrderView order,
-                                PaymentAttemptView attempt) {
-    }
-
-    /** {@code outcome} is what the Customer chose on the mock gateway screen. */
-    record ConfirmRequest(@NotNull Outcome outcome) {
-    }
-
     /**
      * Nothing was paid because of the Order, which is returned in its current state for the
      * browser to show: {@code ORDER_NOT_PENDING} when it is paid, expired or cancelled.
@@ -93,21 +61,8 @@ class PaymentController {
                 HttpStatus.CONFLICT.getReasonPhrase(), message, reason, order));
     }
 
-    private static ResponseEntity<PaymentConflictError> conflict(String message, String reason, OrderView order,
-                                                                 PaymentAttemptView attempt) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new PaymentConflictError(HttpStatus.CONFLICT.value(),
-                HttpStatus.CONFLICT.getReasonPhrase(), message, reason, order, attempt));
-    }
-
-    private static String recordedMessage(PaymentAttemptView attempt) {
-        return switch (attempt.status()) {
-            case SUCCEEDED -> "This payment has already been recorded as succeeded.";
-            case FAILED -> "This payment has already been recorded as failed. Start a new payment to try again.";
-            case OPEN, REJECTED -> throw new IllegalArgumentException("Not a recorded gateway outcome");
-        };
-    }
-
-    private static String endedMessage(OrderView order) {
+    /** Why an Order that has ended can no longer be paid. */
+    static String endedMessage(OrderView order) {
         return switch (order.status()) {
             case PAID -> "This Order has already been paid.";
             case EXPIRED -> "This Order expired at its deadline, so it can no longer be paid.";

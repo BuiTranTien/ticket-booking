@@ -487,12 +487,19 @@ export interface Ticket {
 }
 
 /**
- * One try to pay an Order's full locked total, with its Order as it is now and, once it has
- * succeeded, the Tickets it issued.
+ * The Payment Gateway an attempt is paid through, picked by the server's configuration. On the
+ * mock gateway the Customer chooses the outcome in the browser; it is the only gateway so far.
+ */
+export type PaymentGateway = 'MOCK'
+
+/**
+ * One try to pay an Order's full locked total through its gateway, with its Order as it is now and,
+ * once it has succeeded, the Tickets it issued.
  */
 export interface PaymentAttempt {
   id: number
   status: AttemptStatus
+  gateway: PaymentGateway
   amount: number
   order: Order
   tickets: Ticket[]
